@@ -58,7 +58,7 @@ class _EqualizerPageState extends State<EqualizerPage> {
   double _instrumentalVolume = 0.5;
   double _singerVocalVolume = 0.7;
 
-  final Duration _defaultVocalOffset = const Duration(milliseconds: 1200);
+  final Duration _defaultVocalOffset = const Duration(milliseconds: 1100);
   double _latencyAdjustment = 0.0;
 
   String? _localInstPath;
