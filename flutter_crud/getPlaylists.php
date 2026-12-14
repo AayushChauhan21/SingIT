@@ -1,6 +1,7 @@
 <?php
 header('Content-Type: application/json');
 include 'connection.php';
+include_once __DIR__ . '/media_url.php';
 
 if (!isset($_GET['user_id']) || empty($_GET['user_id'])) {
     echo json_encode(['error' => 'User ID is required.']);
@@ -45,7 +46,7 @@ if ($result) {
     while ($row = $result->fetch_assoc()) {
         // Split the comma-separated string into an array of images
         if ($row['images']) {
-            $row['images'] = explode(',', $row['images']);
+            $row['images'] = array_map('publicMediaUrl', explode(',', $row['images']));
         } else {
             $row['images'] = []; // Send an empty array if null
         }

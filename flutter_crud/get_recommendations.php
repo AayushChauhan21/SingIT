@@ -1,6 +1,7 @@
 <?php
 header('Content-Type: application/json');
 include 'connection.php';
+include_once __DIR__ . '/media_url.php';
 
 if (!isset($_GET['user_id']) || empty($_GET['user_id'])) {
     echo json_encode([]);
@@ -74,6 +75,7 @@ $recommendations = [];
 
 if ($rec_result) {
     while ($rec_row = $rec_result->fetch_assoc()) {
+        $rec_row['image'] = publicMediaUrl($rec_row['image'] ?? null);
         $recommendations[] = $rec_row;
     }
 }

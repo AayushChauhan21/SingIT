@@ -1,5 +1,6 @@
 <?php
 include("connection.php");
+include_once __DIR__ . '/media_url.php';
 header('Content-Type: application/json');
 
 // --- Check for artist ID ---
@@ -88,6 +89,7 @@ $res_songs = mysqli_query($con, $sql_songs);
 
 if ($res_songs) {
     while ($row = mysqli_fetch_assoc($res_songs)) {
+        $row['image'] = publicMediaUrl($row['image'] ?? null);
         $response['songs'][] = $row;
     }
 }

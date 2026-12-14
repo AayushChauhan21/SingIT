@@ -4,6 +4,10 @@ include('hhh.php');
 include('connection.php');
 error_reporting(1);
 
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+
 $default_img_path = 'favicon_1.png';
 
 $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? "https://" : "http://";
@@ -47,7 +51,6 @@ if ($response !== FALSE) {
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap');
 
-/* --- PREMIUM DARK ULTRA CONTEMPORARY OTT MUSIC STREAMING UI WRAPPER --- */
 :root {
     --body-bg: #0b0f19;
     --form-surface: #131a26;
@@ -62,13 +65,11 @@ if ($response !== FALSE) {
     --transition-music: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-
 @keyframes ottEntrance {
     from {
         opacity: 0;
         transform: translateY(15px);
     }
-
     to {
         opacity: 1;
         transform: translateY(0);
@@ -79,7 +80,6 @@ if ($response !== FALSE) {
     border: 1px solid rgba(255, 255, 255, 0.03);
     border-radius: var(--radius-music);
     padding: 2.5rem;
-    /* box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5); */
 }
 
 .music-heading {
@@ -99,7 +99,6 @@ if ($response !== FALSE) {
 }
 
 .music-input {
-    /* background-color: var(--input-bg) !important; */
     border: 1px solid var(--input-border) !important;
     border-radius: 12px !important;
     color: var(--text-primary) !important;
@@ -112,16 +111,13 @@ if ($response !== FALSE) {
 
 .music-input:focus {
     border-color: var(--accent-neon) !important;
-    /* box-shadow: 0 0 15px var(--accent-neon-glow) !important; */
 }
 
 .music-input::placeholder {
     color: rgba(255, 255, 255, 0.25) !important;
 }
 
-/* --- PERFECT SQUARE 1:1 RATIO FOR MUSIC ALBUM COVERS --- */
 .music-media-uploader-frame {
-    /* background-color: var(--input-bg); */
     border: 2px dashed rgba(255, 255, 255, 0.08);
     border-radius: var(--radius-music);
     aspect-ratio: 1 / 1;
@@ -161,9 +157,7 @@ if ($response !== FALSE) {
     z-index: 2;
 }
 
-/* --- COMPACT DROPDOWN SELECTIONS MATRIX --- */
 .music-dropdown-trigger {
-    /* background-color: var(--input-bg); */
     border: 1px solid var(--input-border);
     padding: 0.85rem 1.25rem;
     border-radius: 12px;
@@ -190,10 +184,8 @@ if ($response !== FALSE) {
     padding: 0.75rem;
     display: none;
     position: absolute;
-    /* width: 100%; */
     width: 88.5%;
     z-index: 10;
-    /* box-shadow: 0 15px 30px rgba(0, 0, 0, 0.5); */
 }
 
 .checkbox-item {
@@ -235,9 +227,7 @@ if ($response !== FALSE) {
     width: 36px;
 }
 
-/* --- STRIP UPLOADER BAR ARCHITECTURE --- */
 .music-strip-bar-uploader {
-    /* background-color: var(--input-bg); */
     border: 1px solid var(--input-border);
     border-radius: 12px;
     padding: 0.75rem 1.25rem;
@@ -265,7 +255,6 @@ if ($response !== FALSE) {
 .btn-music-action-trigger:hover {
     background-color: var(--accent-neon) !important;
     border-color: var(--accent-neon) !important;
-    /* box-shadow: 0 0 12px var(--accent-neon-glow) !important; */
 }
 
 .music-filename-status-string {
@@ -277,7 +266,6 @@ if ($response !== FALSE) {
     max-width: 70%;
 }
 
-/* --- MASTER SUBMIT CONTROL SYSTEM TERMINALS --- */
 .btn-music-master-deploy {
     background-color: var(--accent-neon) !important;
     color: var(--text-white) !important;
@@ -286,28 +274,11 @@ if ($response !== FALSE) {
     padding: 0.85rem 3.5rem !important;
     border-radius: 10px !important;
     border: none !important;
-    /* box-shadow: 0 4px 20px var(--accent-neon-glow) !important; */
     transition: var(--transition-music) !important;
 }
 
 .btn-music-master-deploy:hover {
     transform: translateY(-2px);
-    /* box-shadow: 0 8px 25px var(--accent-neon-glow) !important; */
-}
-
-.btn-music-autofill {
-    background-color: transparent !important;
-    border: 1px solid var(--accent-neon) !important;
-    color: var(--text-primary) !important;
-    font-weight: 600 !important;
-    padding: 0.65rem 2.5rem !important;
-    border-radius: 10px !important;
-    transition: var(--transition-music) !important;
-}
-
-.btn-music-autofill:hover {
-    background-color: var(--accent-neon) !important;
-    /* box-shadow: 0 0 15px var(--accent-neon-glow) !important; */
 }
 
 .error {
@@ -332,7 +303,6 @@ sweet-alert p {
 }
 </style>
 
-
 <div class="page-header">
     <div>
         <h2 class="main-content-title tx-24 mg-b-5">Add Songs</h2>
@@ -343,27 +313,25 @@ sweet-alert p {
     </div>
 </div>
 
-
 <div class="music-container px-3">
-    <form action="../flutter_crud/addSongs.php" method="post" enctype="multipart/form-data"     id="form1"
+    <form action="../flutter_crud/addSongs.php" method="post" enctype="multipart/form-data" id="form1"
         class="mb-4 font-weight-bold border bg-white p-5 shadow music-form-panel">
 
         <div
             class="d-flex align-items-center justify-content-between mb-4 pb-2 border-bottom border-white border-opacity-5">
             <h1 class="music-heading mb-0">Add new item</h1>
-            <button type="button" class="btn btn-music-autofill" onclick="fetchLyrics()">
-                <i class="uil uil-bolt me-1"></i> Auto-Fill
-            </button>
         </div>
 
-        <!-- TWO-COLUMN MAIN WORKSPACE FRAME -->
+        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES) ?>">
+        <input type="hidden" name="originalAudioUrl" id="originalAudioUrl">
+        <input type="hidden" name="originalAudioLicenseJson" id="originalAudioLicenseJson">
+
         <div class="row g-4">
 
             <!-- LEFT WORKSPACE AREA: VISUAL ALBUM IMAGES -->
             <div class="col-xl-4 col-lg-5 col-md-12">
                 <div class="d-flex flex-column gap-4">
 
-                    <!-- Album Cover Node (Perfect 1:1 Square) -->
                     <div>
                         <div class="field-title">Album Cover Matrix Preview</div>
                         <div class="music-media-uploader-frame" id="trigger_manualImage">
@@ -379,7 +347,6 @@ sweet-alert p {
                         <span class="error" id="imageError"></span>
                     </div>
 
-                    <!-- Marketing Distribution Poster Node Block (16:9 Landscape Layout) -->
                     <div>
                         <div class="field-title">Distribution Poster Layer</div>
                         <div class="music-media-uploader-frame" id="trigger_posterImage" style="aspect-ratio: 16 / 9;">
@@ -391,25 +358,32 @@ sweet-alert p {
                             </span>
                         </div>
                         <input type="file" id="posterImage" name="posterImage" accept="image/*" class="d-none" />
+                        <input type="hidden" name="posterImageUrl" id="posterImageUrl">
                         <span class="error" id="posterImageError"></span>
                     </div>
 
                 </div>
             </div>
 
-            <!-- RIGHT WORKSPACE AREA: INPUT FORM CONTROLS GRID FIELDS & AUDIO STEM UPLOADERS -->
+            <!-- RIGHT WORKSPACE AREA: INPUT FORM CONTROLS & AUDIO UPLOADERS -->
             <div class="col-xl-8 col-lg-7 col-md-12">
                 <div class="row g-3">
 
-                    <!-- Track Title Parameter Field -->
                     <div class="col-12">
-                        <div class="field-title">Track Title Context</div>
-                        <input type="text" name="trackName" id="trackName" placeholder="Enter Track Name Title..."
-                            class="form-control music-input">
+                        <label class="field-title" for="trackName">Song Title</label>
+                        <div class="input-group">
+                            <input type="text" name="trackName" id="trackName" placeholder="Enter a song title..."
+                                class="form-control music-input" autocomplete="off">
+                            <button type="button" id="catalogSearchButton" class="btn btn-primary">
+                                Search Song
+                            </button>
+                        </div>
                         <span class="error" id="trackNameError"></span>
+                        <div id="catalogStatus" role="status" aria-live="polite" class="text-muted small mt-2"></div>
+                        <div id="catalogResults" class="list-group d-none mt-1"
+                            style="max-height: 260px; overflow-y: auto;" role="listbox"></div>
                     </div>
 
-                    <!-- Album Context Field -->
                     <div class="col-md-8 col-sm-12">
                         <div class="field-title">Collection Album Name</div>
                         <input type="text" name="albumName" id="albumName" placeholder="Enter Collection Album Title..."
@@ -417,7 +391,6 @@ sweet-alert p {
                         <span class="error" id="albumError"></span>
                     </div>
 
-                    <!-- Temporal Metric Parameter Input -->
                     <div class="col-md-4 col-sm-12">
                         <div class="field-title">Duration (Seconds)</div>
                         <input type="text" name="duration" id="duration" placeholder="e.g. 240"
@@ -425,7 +398,6 @@ sweet-alert p {
                         <span class="error" id="durationError"></span>
                     </div>
 
-                    <!-- Genre Selection Stack Menu -->
                     <div class="col-md-4 col-sm-12 position-relative">
                         <div class="field-title">Genres Category Matrix</div>
                         <input type="hidden" name="genreId[]" id="selected_genre_id_list">
@@ -447,7 +419,6 @@ sweet-alert p {
                         <span class="error" id="genreError"></span>
                     </div>
 
-                    <!-- Artist Mapping Menu Stack Selector -->
                     <div class="col-md-4 col-sm-12 position-relative">
                         <div class="field-title">Artists Mapping Matrix</div>
                         <input type="hidden" name="artistId[]" id="selected_artist_id_list">
@@ -469,7 +440,6 @@ sweet-alert p {
                         <span class="error" id="artistError"></span>
                     </div>
 
-                    <!-- Languages Regional Selector Menu -->
                     <div class="col-md-4 col-sm-12 position-relative">
                         <div class="field-title">Languages Matrix</div>
                         <input type="hidden" name="languageId[]" id="selected_language_id_list">
@@ -491,7 +461,6 @@ sweet-alert p {
                         <span class="error" id="languageError"></span>
                     </div>
 
-                    <!-- Lyrical Content Workspace Block -->
                     <div class="col-12">
                         <div class="field-title">Synced Lyrics Verbatim Transcripts</div>
                         <textarea name="syncedLyrics" id="syncedLyrics" rows="4"
@@ -499,28 +468,44 @@ sweet-alert p {
                             class="form-control music-input" style="min-height: 120px; resize: vertical;"></textarea>
                         <span class="error" id="lyricsError"></span>
                     </div>
+                    <div class="col-12">
+                        <div class="field-title">Plain Lyrics (saved when synced lyrics are empty)</div>
+                        <textarea name="plainLyrics" id="plainLyrics" rows="4"
+                            placeholder="Plain lyrics from LRCLIB, or enter them manually"
+                            class="form-control music-input" style="min-height: 100px; resize: vertical;"></textarea>
+                    </div>
 
-                    <!-- Vocal Tracking File Container Node -->
+                    <div class="col-md-12 col-sm-12">
+                        <div class="field-title">Original Song Audio (Any Format)</div>
+                        <div class="music-strip-bar-uploader">
+                            <span class="music-filename-status-string" id="custom-text_original">No original audio file attached.</span>
+                            <button type="button" class="btn btn-music-action-trigger" id="custom-button_original">SELECT AUDIO</button>
+                        </div>
+                        <input type="file" id="audio_original" name="audio_original" accept="audio/*" class="d-none">
+                    </div>
+
+                    <div class="col-md-12 col-sm-12">
+                        <div class="field-title">Selected Song Preview</div>
+                        <audio id="catalogAudioPreview" controls preload="none" class="w-100"
+                            aria-label="Preview selected song audio" hidden></audio>
+                        <small id="audioPreviewStatus" class="text-muted">Select a search result to preview its audio.</small>
+                    </div>
+
                     <div class="col-md-12 col-sm-12">
                         <div class="field-title">Acapella Vocal Waveform Stem</div>
                         <div class="music-strip-bar-uploader">
-                            <span class="music-filename-status-string" id="custom-text_vocal">No vocal file attached
-                                yet.</span>
-                            <button type="button" class="btn btn-music-action-trigger" id="custom-button_vocal">SELECT
-                                STEM</button>
+                            <span class="music-filename-status-string" id="custom-text_vocal">No vocal file attached yet.</span>
+                            <button type="button" class="btn btn-music-action-trigger" id="custom-button_vocal">SELECT STEM</button>
                         </div>
                         <input type="file" id="audio_vocal" name="audio_vocal" accept="audio/*" class="d-none" />
                         <span class="error" id="audioVocalError"></span>
                     </div>
 
-                    <!-- Instrumental Audio Track Stream Selector -->
                     <div class="col-md-12 col-sm-12">
                         <div class="field-title">Instrumental Waveform Stem</div>
                         <div class="music-strip-bar-uploader">
-                            <span class="music-filename-status-string" id="custom-text_i">No instrumental file attached
-                                yet.</span>
-                            <button type="button" class="btn btn-music-action-trigger" id="custom-button_i">SELECT
-                                STEM</button>
+                            <span class="music-filename-status-string" id="custom-text_i">No instrumental file attached yet.</span>
+                            <button type="button" class="btn btn-music-action-trigger" id="custom-button_i">SELECT STEM</button>
                         </div>
                         <input type="file" id="audio_i" name="audio_i" accept="audio/*" class="d-none" />
                         <span class="error" id="audioIError"></span>
@@ -531,7 +516,6 @@ sweet-alert p {
 
         </div>
 
-        <!-- FINAL SUBMIT ACTION BLOCK -->
         <div class="text-center mt-5 pt-2">
             <input type="submit" value="Insert" name="insert" id="insert" class="btn btn-music-master-deploy shadow">
         </div>
@@ -574,85 +558,12 @@ function showErrorAlert(msg, callback = null) {
     }, callback);
 }
 
-async function fetchLyrics() {
-    const artistSelect = document.getElementById("selected_artist_id_list").value;
-    const track = document.getElementById("trackName").value;
-
-    if (artistSelect.length === 0 || !track) {
-        showErrorAlert("Please select at least one artist and enter track name before using Auto-Fill.");
-        return;
-    }
-
-    const firstArtistId = artistSelect.split(',')[0];
-    const artistCheckbox = document.querySelector(`.artist-checkbox[value="${firstArtistId}"]`);
-
-    if (!artistCheckbox) {
-        showErrorAlert(
-            "Could not determine artist name for auto-fill. Please ensure the selected artist is in the list.");
-        return;
-    }
-
-    const firstArtistName = artistCheckbox.dataset.name.trim();
-
-    if (!firstArtistName) {
-        showErrorAlert("Could not determine artist name for auto-fill.");
-        return;
-    }
-
-    const res = await fetch(
-        `lyrics_fetch.php?artist=${encodeURIComponent(firstArtistName)}&track=${encodeURIComponent(track)}`);
-    const data = await res.json();
-
-    if (data.status === "found") {
-        document.getElementById("albumName").value = data.albumName;
-        document.getElementById("duration").value = data.duration;
-        document.getElementById("syncedLyrics").value = data.syncedLyrics;
-        document.getElementById("albumImageUrl").value = data.albumImage;
-
-        const previewImg = document.getElementById("albumImagePreview");
-        const placeholderText = document.getElementById("albumPlaceholderText");
-
-        // Safely fallback to favicon_1.png if auto-fill didn't provide any artwork URL
-        if (data.albumImage && data.albumImage.trim() !== "") {
-            previewImg.src = data.albumImage;
-            previewImg.style.display = "block";
-            placeholderText.style.display = "none";
-        } else {
-            previewImg.src = '<?= $default_img_path ?>';
-            previewImg.style.display = "block";
-            placeholderText.style.display = "none";
-            document.getElementById("albumImageUrl").value = '<?= $default_img_path ?>';
-        }
-
-        document.getElementById("trackNameError").style.display = 'none';
-        document.getElementById("albumError").style.display = 'none';
-        document.getElementById("durationError").style.display = 'none';
-        document.getElementById("lyricsError").style.display = 'none';
-        document.getElementById("imageError").style.display = 'none';
-
-        showSuccessAlert("Track details auto-filled successfully!");
-    } else {
-        const previewImg = document.getElementById("albumImagePreview");
-        const placeholderText = document.getElementById("albumPlaceholderText");
-
-        // Auto-fill failed: Set to default layout path seamlessly
-        previewImg.src = '<?= $default_img_path ?>';
-        previewImg.style.display = "block";
-        placeholderText.style.display = "none";
-        document.getElementById("albumImageUrl").value = '<?= $default_img_path ?>';
-
-        showErrorAlert("No song data found! Setting album artwork container to default layout.");
-    }
-}
-
 function setupCustomDropdown(headerId, listId, checkboxClass, summaryId, hiddenInputId, errorId) {
     const dropdownHeader = document.getElementById(headerId);
     const dropdownList = document.getElementById(listId);
     const selectionSummary = document.getElementById(summaryId);
     const hiddenInput = document.getElementById(hiddenInputId);
     const selectionError = document.getElementById(errorId);
-
-    let selectedIds = hiddenInput.value.split(',').filter(id => id.trim() !== '');
 
     dropdownHeader.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -663,12 +574,10 @@ function setupCustomDropdown(headerId, listId, checkboxClass, summaryId, hiddenI
     });
 
     $(dropdownList).on('change', `.${checkboxClass}`, function() {
-        const id = this.value;
-        if (this.checked) {
-            if (selectedIds.indexOf(id) === -1) selectedIds.push(id);
-        } else {
-            selectedIds = selectedIds.filter(s => s !== id);
-        }
+        const selectedIds = [];
+        $(dropdownList).find(`.${checkboxClass}:checked`).each(function() {
+            selectedIds.push(this.value);
+        });
 
         hiddenInput.value = selectedIds.join(',');
         selectionSummary.textContent = selectedIds.length > 0 ? `${selectedIds.length} Selected` : "0 Selected";
@@ -719,17 +628,7 @@ document.getElementById("form1").addEventListener("submit", function(e) {
     let valid = true;
 
     const trackName = document.getElementById("trackName");
-    const albumName = document.getElementById("albumName");
     const duration = document.getElementById("duration");
-    const lyrics = document.getElementById("syncedLyrics");
-    const audioVocal = document.getElementById("audio_vocal");
-    const audioI = document.getElementById("audio_i");
-    const albumImageUrl = document.getElementById("albumImageUrl");
-    const manualImage = document.getElementById("manualImage");
-    const posterImage = document.getElementById("posterImage");
-    const imageError = document.getElementById("imageError");
-    const posterImageError = document.getElementById("posterImageError");
-    const audioVocalError = document.getElementById("audioVocalError");
 
     document.querySelectorAll(".error").forEach(el => {
         el.textContent = "";
@@ -756,85 +655,25 @@ document.getElementById("form1").addEventListener("submit", function(e) {
         document.getElementById("languageError").style.display = "block";
         valid = false;
     }
-    if (albumName.value.trim() === "") {
-        document.getElementById("albumError").textContent = "⚠️ Album name is required.";
-        document.getElementById("albumError").style.display = "block";
-        valid = false;
-    }
-    if (duration.value.trim() === "" || isNaN(duration.value) || parseInt(duration.value) <= 0) {
+    if (duration.value.trim() !== "" && (isNaN(duration.value) || parseInt(duration.value) < 0)) {
         document.getElementById("durationError").textContent = "⚠️ Enter valid duration (in seconds).";
         document.getElementById("durationError").style.display = "block";
-        valid = false;
-    }
-    if (lyrics.value.trim() === "") {
-        document.getElementById("lyricsError").textContent = "⚠️ Lyrics are required.";
-        document.getElementById("lyricsError").style.display = "block";
-        valid = false;
-    }
-
-    // FIXED fallback: If both text fields and file inputs are completely blank, inject default asset target path instead of blocking submission
-    if (albumImageUrl.value.trim() === "" && manualImage.files.length === 0) {
-        albumImageUrl.value = '<?= $default_img_path ?>';
-    }
-    if (posterImage.files.length === 0) {
-        // Automatically injects default avatar value for database processing safety context rules
-        const dataTransfer = new ClipboardEvent('').clipboardData || new DataTransfer();
-        document.getElementById("posterImageError").textContent =
-            "⚠️ Upload landscape poster image is required.";
-        document.getElementById("posterImageError").style.display = "block";
-        valid = false;
-    }
-
-    if (audioVocal.files.length === 0) {
-        audioVocalError.textContent = "⚠️ Upload vocal audio waveform stream file.";
-        audioVocalError.style.display = "block";
-        valid = false;
-    }
-    if (audioI.files.length === 0) {
-        document.getElementById("audioIError").textContent = "⚠️ Upload instrumental audio track asset.";
-        document.getElementById("audioIError").style.display = "block";
         valid = false;
     }
 
     if (!valid) e.preventDefault();
 });
 
-[{
-        input: "trackName",
-        error: "trackNameError"
-    },
-    {
-        input: "albumName",
-        error: "albumError"
-    },
-    {
-        input: "duration",
-        error: "durationError"
-    },
-    {
-        input: "syncedLyrics",
-        error: "lyricsError"
-    },
-    {
-        input: "audio_vocal",
-        error: "audioVocalError"
-    },
-    {
-        input: "audio_i",
-        error: "audioIError"
-    },
-    {
-        input: "posterImage",
-        error: "posterImageError"
-    },
-    {
-        input: "manualImage",
-        error: "imageError"
-    }
-].forEach(({
-    input,
-    error
-}) => {
+[
+    { input: "trackName", error: "trackNameError" },
+    { input: "albumName", error: "albumError" },
+    { input: "duration", error: "durationError" },
+    { input: "syncedLyrics", error: "lyricsError" },
+    { input: "audio_vocal", error: "audioVocalError" },
+    { input: "audio_i", error: "audioIError" },
+    { input: "posterImage", error: "posterImageError" },
+    { input: "manualImage", error: "imageError" }
+].forEach(({ input, error }) => {
     const el = document.getElementById(input);
     const err = document.getElementById(error);
     if (el) {
@@ -857,13 +696,302 @@ const customFileSetup = (fileId, buttonId, textId) => {
 
     customBtn.addEventListener("click", () => realFileBtn.click());
     realFileBtn.addEventListener("change", () => {
-        customTxt.innerHTML = realFileBtn.files.length > 0 ? realFileBtn.files[0].name :
-            "No file chosen, yet.";
+        customTxt.textContent = realFileBtn.files.length > 0
+            ? realFileBtn.files[0].name
+            : "No file chosen, yet.";
     });
 };
 
 customFileSetup("audio_vocal", "custom-button_vocal", "custom-text_vocal");
 customFileSetup("audio_i", "custom-button_i", "custom-text_i");
+customFileSetup("audio_original", "custom-button_original", "custom-text_original");
+</script>
+
+<script>
+(() => {
+    const titleInput = document.getElementById("trackName");
+    const searchButton = document.getElementById("catalogSearchButton");
+    const status = document.getElementById("catalogStatus");
+    const results = document.getElementById("catalogResults");
+    const audioPreview = document.getElementById("catalogAudioPreview");
+    const audioPreviewStatus = document.getElementById("audioPreviewStatus");
+    const audioUrlInput = document.getElementById("originalAudioUrl");
+    const audioLicenseInput = document.getElementById("originalAudioLicenseJson");
+    const originalAudioLabel = document.getElementById("custom-text_original");
+    const csrfInput = document.querySelector('input[name="csrf_token"]');
+    if (!titleInput || !searchButton || !status || !results || !audioPreview
+        || !audioPreviewStatus || !audioUrlInput || !audioLicenseInput || !csrfInput) {
+        console.error("Song search controls or CSRF token are missing.");
+        return;
+    }
+
+    let searchTimer = null;
+    let requestVersion = 0;
+    let previewReadyMessage = "Preview audio is ready. Press play to listen.";
+
+    const sourceLabels = {
+        jiosaavn: "JioSaavn",
+        piped: "Piped (YT Music)",
+        itunes: "iTunes",
+        deezer: "Deezer",
+        lrclib: "LRCLIB",
+        verome: "Verome",
+        musicbrainz: "MusicBrainz",
+        lyrics_ovh: "Lyrics.ovh",
+        theaudiodb: "TheAudioDB",
+        genius: "Genius",
+        discogs: "Discogs",
+        audius: "Audius",
+        jamendo: "Jamendo"
+    };
+
+    function setAudioPreview(
+        url,
+        emptyStatus = "Select a search result to load its preview audio.",
+        readyStatus = "Preview audio is ready. Press play to listen."
+    ) {
+        audioPreview.pause();
+        audioPreview.removeAttribute("src");
+        audioPreview.hidden = true;
+        previewReadyMessage = readyStatus;
+        if (!url) {
+            audioPreviewStatus.textContent = emptyStatus;
+            return;
+        }
+        audioPreview.src = url;
+        audioPreview.hidden = false;
+        audioPreviewStatus.textContent = "Loading audio…";
+        audioPreview.load();
+    }
+
+    audioPreview.addEventListener("loadedmetadata", () => {
+        audioPreviewStatus.textContent = previewReadyMessage;
+    });
+    audioPreview.addEventListener("error", () => {
+        audioPreviewStatus.textContent = "The audio preview could not be played in browser. The audio URL is still attached if available.";
+    });
+
+    async function request(payload) {
+        const response = await fetch("music_ingestion.php", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRF-Token": csrfInput.value
+            },
+            body: JSON.stringify(payload)
+        });
+        const responseBody = await response.text();
+        let data;
+        try {
+            data = JSON.parse(responseBody);
+        } catch (error) {
+            const bodyPreview = responseBody.replace(/\s+/g, " ").slice(0, 240);
+            throw new Error(
+                `Server returned non-JSON response (HTTP ${response.status}).`
+                + (bodyPreview ? ` ${bodyPreview}` : "")
+            );
+        }
+        if (!response.ok || !data.success) {
+            throw new Error(data.error || "The music service request failed.");
+        }
+        return data;
+    }
+
+    function showResults(items, warnings = []) {
+        results.replaceChildren();
+        if (!items.length) {
+            status.textContent = warnings.length
+                ? `No matches found. ${warnings.join(" ")}`
+                : "No matches found. You can still enter the song manually.";
+            return;
+        }
+        results.classList.remove("d-none");
+        const providerName = sourceLabels[items[0].source] || items[0].source;
+        const warningSuffix = warnings.length ? ` (${warnings.join(" ")})` : "";
+        status.textContent = `Found ${items.length} ${providerName} match(es). Choose one to fetch full song & lyrics.${warningSuffix}`;
+        items.forEach(item => {
+            const option = document.createElement("button");
+            option.type = "button";
+            option.className = "list-group-item list-group-item-action text-start";
+            option.setAttribute("role", "option");
+            option.textContent = `${item.title} — ${(item.singers || []).join(", ") || "Unknown artist"}`
+                + ` · ${item.album || "Unknown album"} · ${item.duration || "?"} sec · ${sourceLabels[item.source] || item.source}`;
+            option.addEventListener("click", () => loadDetails(item));
+            results.appendChild(option);
+        });
+    }
+
+    async function search(query, version) {
+        status.textContent = "Searching JioSaavn mirrors, then iTunes, Deezer, Piped, and Audius…";
+        try {
+            const data = await request({action: "search", query});
+            if (version !== requestVersion) return;
+            showResults(Array.isArray(data.results) ? data.results : [], data.warnings || []);
+        } catch (error) {
+            if (version === requestVersion) {
+                setAudioPreview("");
+                status.textContent = error.message;
+            }
+        }
+    }
+
+    function searchCurrentTitle() {
+        window.clearTimeout(searchTimer);
+        audioUrlInput.value = "";
+        audioLicenseInput.value = "";
+        if (originalAudioLabel) {
+            originalAudioLabel.textContent = "No original audio file attached.";
+        }
+        setAudioPreview("", "Select a result below to load its audio.");
+        const query = titleInput.value.trim();
+        const version = ++requestVersion;
+        results.replaceChildren();
+        results.classList.add("d-none");
+        if (query.length < 2) {
+            status.textContent = query ? "Enter at least 2 characters to search." : "";
+            return;
+        }
+        search(query, version);
+    }
+
+    function selectMatches(selector, names) {
+        const normalized = names.map(name => name.trim().toLowerCase()).filter(Boolean);
+        let matchedCount = 0;
+        const inputs = document.querySelectorAll(selector);
+        inputs.forEach(input => {
+            const label = (input.dataset.name || "").trim().toLowerCase();
+            const shouldCheck = normalized.includes(label);
+            if (input.checked !== shouldCheck) {
+                input.checked = shouldCheck;
+                input.dispatchEvent(new Event("change", {bubbles: true}));
+            }
+            if (shouldCheck) {
+                matchedCount++;
+            }
+        });
+        return matchedCount;
+    }
+
+    async function loadDetails(selection) {
+        const version = ++requestVersion;
+        results.classList.add("d-none");
+        setAudioPreview("", "Loading full audio…");
+        status.textContent = "Fetching full song, synced lyrics, and metadata…";
+        try {
+            const data = await request({action: "details", selection});
+            if (version !== requestVersion) return;
+            const song = data.song || {};
+            document.getElementById("trackName").value = song.title || "";
+            document.getElementById("albumName").value = song.album || "";
+            document.getElementById("duration").value = song.duration_sec || "";
+            document.getElementById("syncedLyrics").value = song.synced_lyrics || "";
+            document.getElementById("plainLyrics").value = song.plain_lyrics || "";
+            audioUrlInput.value = song.audio_url || "";
+            audioLicenseInput.value = song.audio_license && song.audio_url
+                ? JSON.stringify(song.audio_license)
+                : "";
+
+            const audioSourceName = sourceLabels[song.audio_source] || song.audio_source || "provider";
+            if (originalAudioLabel) {
+                originalAudioLabel.textContent = song.audio_url
+                    ? `Full audio ready from ${audioSourceName} (will save on Insert)`
+                    : "No original audio file attached — select a file manually.";
+            }
+
+            const previewUrl = song.audio_url || song.preview_url || "";
+            const readyMsg = song.audio_url
+                ? `Full audio from ${audioSourceName} is ready. Press play to listen.`
+                : `30s preview from ${sourceLabels[song.preview_source] || song.preview_source || "provider"} only — attach full audio manually.`;
+            setAudioPreview(
+                previewUrl,
+                "No playable audio or preview was returned for this song.",
+                readyMsg
+            );
+
+            document.getElementById("albumImageUrl").value = song.cover_url || "";
+            document.getElementById("posterImageUrl").value = song.fanart_url || "";
+            const preview = document.getElementById("albumImagePreview");
+            const placeholder = document.getElementById("albumPlaceholderText");
+            if (song.cover_url) {
+                preview.src = song.cover_url;
+                preview.style.display = "block";
+                placeholder.style.display = "none";
+            }
+            if (song.fanart_url) {
+                const posterPreview = document.getElementById("posterImagePreview");
+                posterPreview.src = song.fanart_url;
+                posterPreview.style.display = "block";
+                document.getElementById("posterPlaceholderText").style.display = "none";
+            }
+
+            const matchedArtists = selectMatches(".artist-checkbox", song.singers || []);
+            const matchedGenres = selectMatches(".genre-checkbox", song.genre ? [song.genre] : []);
+            const matchedLanguages = selectMatches(".language-checkbox", song.language ? [song.language] : []);
+
+            const ingredientSources = data.ingredient_sources || {};
+            const sourceParts = Object.entries(ingredientSources)
+                .filter(([, providers]) => providers && providers.length)
+                .map(([ingredient, providers]) =>
+                    `${ingredient}: ${providers.map(p => sourceLabels[p] || p).join(", ")}`
+                );
+
+            const statusParts = [
+                sourceParts.length ? sourceParts.join(" | ") : "No provider returned song details."
+            ];
+            if (data.missing_fields && data.missing_fields.length) {
+                statusParts.push(`Missing: ${data.missing_fields.join(", ")}.`);
+            }
+
+            const detectedHints = [];
+            if ((song.singers || []).length && matchedArtists === 0) {
+                detectedHints.push(`Artists: ${song.singers.join(", ")}`);
+            }
+            if (song.genre && matchedGenres === 0) {
+                detectedHints.push(`Genre: ${song.genre}`);
+            }
+            if (song.language && matchedLanguages === 0) {
+                detectedHints.push(`Language: ${song.language}`);
+            }
+            if (detectedHints.length) {
+                statusParts.push(`Detected (not in DB dropdowns yet): ${detectedHints.join(" · ")}.`);
+            }
+
+            status.textContent = [...statusParts, ...(data.warnings || [])].join(" ");
+        } catch (error) {
+            if (version === requestVersion) {
+                setAudioPreview("");
+                status.textContent = error.message;
+            }
+        }
+    }
+
+    titleInput.addEventListener("input", () => {
+        window.clearTimeout(searchTimer);
+        audioUrlInput.value = "";
+        audioLicenseInput.value = "";
+        if (originalAudioLabel) {
+            originalAudioLabel.textContent = "No original audio file attached.";
+        }
+        setAudioPreview("", "Search for a song, then select a result to load its audio.");
+        const query = titleInput.value.trim();
+        const version = ++requestVersion;
+        results.replaceChildren();
+        results.classList.add("d-none");
+        if (query.length < 2) {
+            status.textContent = query ? "Enter at least 2 characters to search." : "";
+            return;
+        }
+        status.textContent = "Waiting 2 seconds before searching… (or press Enter / click Search Song)";
+        searchTimer = window.setTimeout(() => search(query, version), 2000);
+    });
+    titleInput.addEventListener("keydown", event => {
+        if (event.key === "Enter") {
+            event.preventDefault();
+            searchCurrentTitle();
+        }
+    });
+    searchButton.addEventListener("click", searchCurrentTitle);
+})();
 </script>
 
 <?php

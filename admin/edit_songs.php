@@ -2,6 +2,7 @@
 include("connection.php");
 include('demo.php');
 include('hhh.php');
+include_once __DIR__ . '/../flutter_crud/media_url.php';
 
 $default_img_path = 'favicon_1.png';
 
@@ -452,7 +453,7 @@ while ($row = mysqli_fetch_assoc($languageMap)) {
                         <div class="field-title">Album Cover Matrix Preview</div>
                         <div class="music-media-uploader-frame" id="trigger_manualImage">
                             <?php $hasAlbumImg = !empty($song['image']); ?>
-                            <img id="albumImagePreview" src="<?= htmlspecialchars($song['image'] ?? '') ?>"
+                            <img id="albumImagePreview" src="<?= htmlspecialchars(publicMediaUrl($song['image'] ?? '')) ?>"
                                 class="uploader-absolute-preview-img"
                                 style="<?= $hasAlbumImg ? 'display: block;' : 'display: none;' ?>"
                                 alt="Album Artwork Preview" crossorigin="anonymous">
@@ -473,7 +474,7 @@ while ($row = mysqli_fetch_assoc($languageMap)) {
                         <div class="field-title">Distribution Poster Layer</div>
                         <div class="music-media-uploader-frame" id="trigger_posterImage" style="aspect-ratio: 16 / 9;">
                             <?php $hasPosterImg = !empty($song['poster']); ?>
-                            <img id="posterImagePreview" src="<?= htmlspecialchars($song['poster'] ?? '') ?>"
+                            <img id="posterImagePreview" src="<?= htmlspecialchars(publicMediaUrl($song['poster'] ?? '')) ?>"
                                 class="uploader-absolute-preview-img"
                                 style="<?= $hasPosterImg ? 'display: block;' : 'display: none;' ?>"
                                 alt="Poster Graphic Preview" crossorigin="anonymous">
@@ -633,7 +634,7 @@ while ($row = mysqli_fetch_assoc($languageMap)) {
                             </div>
 
                             <span class="audio-time" id="totalTime-vocalPlayer">0:00</span>
-                            <audio id="vocalPlayer" src="<?= htmlspecialchars($song['vocal']) ?>"></audio>
+                            <audio id="vocalPlayer" src="<?= htmlspecialchars(publicMediaUrl($song['vocal'])) ?>"></audio>
                         </div>
                         <?php endif; ?>
 
@@ -667,7 +668,7 @@ while ($row = mysqli_fetch_assoc($languageMap)) {
                             </div>
 
                             <span class="audio-time" id="totalTime-instPlayer">0:00</span>
-                            <audio id="instPlayer" src="<?= htmlspecialchars($song['instrumental']) ?>"></audio>
+                            <audio id="instPlayer" src="<?= htmlspecialchars(publicMediaUrl($song['instrumental'])) ?>"></audio>
                         </div>
                         <?php endif; ?>
 

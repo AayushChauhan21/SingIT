@@ -20,10 +20,13 @@ jQuery('.demo-icon').click(function () {
 });
 
 //p-scroll bar
-const ps5 = new PerfectScrollbar('.sidebar-right1', {
-	useBothWheelAxes: true,
-	suppressScrollX: true,
-});
+const sidebarRight1 = document.querySelector('.sidebar-right1');
+if (sidebarRight1) {
+	const ps5 = new PerfectScrollbar(sidebarRight1, {
+		useBothWheelAxes: true,
+		suppressScrollX: true,
+	});
+}
 
 jQuery('.main-content').click(function () {
 	if (jQuery('.demo_changer').hasClass("active")) {

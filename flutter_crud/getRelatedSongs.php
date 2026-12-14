@@ -1,6 +1,7 @@
 <?php
 // config.php should contain your database connection details
 include 'connection.php';
+include_once __DIR__ . '/media_url.php';
 
 // Set the content type to JSON
 header('Content-Type: application/json');
@@ -72,7 +73,7 @@ while ($row = $related_result->fetch_assoc()) {
     $related_songs[] = [
         'sid' => $row['sid'],
         'name' => $row['name'],
-        'image' => $row['image'] ?? 'https://placehold.co/100'
+        'image' => publicMediaUrl($row['image'] ?? 'https://placehold.co/100')
     ];
 }
 

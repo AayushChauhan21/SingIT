@@ -1,6 +1,7 @@
 <?php
 header('Content-Type: application/json');
 include 'connection.php';
+include_once __DIR__ . '/media_url.php';
 
 // --- 1. Get all Genres ---
 $genres_map = [];
@@ -48,7 +49,7 @@ while ($song_row = $song_result->fetch_assoc()) {
         $song_data = [
             'sid' => $song_row['sid'],
             'name' => $song_row['name'],
-            'image' => $song_row['image']
+            'image' => publicMediaUrl($song_row['image'])
         ];
 
         // Add this song data into the 'songs' array of the correct genre

@@ -1,5 +1,6 @@
 <?php
 include("connection.php");
+include_once __DIR__ . '/media_url.php';
 header('Content-Type: application/json');
 
 $response = [
@@ -41,6 +42,7 @@ $res_song = mysqli_query($con, $sql_song);
 
 if ($res_song) {
     while($row = mysqli_fetch_assoc($res_song)) {
+        $row['image'] = publicMediaUrl($row['image'] ?? null);
         $row['type'] = 'song'; 
         // Handle songs that might not have a linked artist
         if (is_null($row['singer_name'])) {

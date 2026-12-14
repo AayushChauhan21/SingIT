@@ -1,6 +1,7 @@
 <?php
 
 header("Content-Type: application/json");
+include_once __DIR__ . '/media_url.php';
 include 'connection.php';
 
 $response = [
@@ -71,6 +72,7 @@ if (isset($_GET['gid'])) {
   if ($result_songs) {
     $songs = [];
     while ($row = $result_songs->fetch_assoc()) {
+      $row['image'] = publicMediaUrl($row['image'] ?? null);
       $songs[] = $row;
     }
 

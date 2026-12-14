@@ -1,80 +1,128 @@
 <?php
-header('Content-Type: application/json');
 
-$artist = $_GET['artist'] ?? '';
-$track = $_GET['track'] ?? '';
+header('Content-Type: application/json; charset=utf-8');
 
-if (!$artist || !$track) {
-    echo json_encode(["status" => "error", "message" => "Missing artist or track"]);
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+if (empty($_SESSION['id'])) {
+    http_response_code(401);
+    echo json_encode(['status' => 'error', 'message' => 'Admin sign-in is required.']);
     exit;
 }
 
-// === 1. Fetch lyrics from lrclib.net ===
-$lyricsUrl = "https://lrclib.net/api/get?artist_name=" . urlencode($artist) . "&track_name=" . urlencode($track);
-$ch = curl_init();
-curl_setopt($ch, CURLOPT_URL, $lyricsUrl);
-curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-$lyricsResponse = curl_exec($ch);
-curl_close($ch);
-$lyricsData = json_decode($lyricsResponse, true);
+$config = require __DIR__ . '/../config/music_apis.php';
+$debugErrors = [];
 
-// Check if lyrics found
-if (empty($lyricsData['plainLyrics'])) {
-    echo json_encode(["status" => "not_found", "message" => "No data found. Please enter manually."]);
-    exit;
-}
-
-// === 2. Fetch album image from Spotify ===
-$clientId = '4d5c3ee0b6b4478cabb67b5ddbac9fe7';
-$clientSecret = '3fe5348f90e847f8a28954f430b5bed4';
-
-function getSpotifyAccessToken($clientId, $clientSecret)
+function providerJson($provider, $endpoint, $query, $headers = [])
 {
-    $url = "https://accounts.spotify.com/api/token";
-    $headers = [
-        "Authorization: Basic " . base64_encode($clientId . ":" . $clientSecret),
-        "Content-Type: application/x-www-form-urlencoded"
-    ];
-    $postFields = "grant_type=client_credentials";
-    $ch = curl_init();
-    curl_setopt($ch, CURLOPT_URL, $url);
-    curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
-    curl_setopt($ch, CURLOPT_POST, true);
-    curl_setopt($ch, CURLOPT_POSTFIELDS, $postFields);
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    $response = curl_exec($ch);
-    curl_close($ch);
-    $json = json_decode($response, true);
-    return $json['access_token'] ?? null;
-}
-
-$albumImage = '';
-$accessToken = getSpotifyAccessToken($clientId, $clientSecret);
-
-if ($accessToken) {
-    $searchUrl = "https://api.spotify.com/v1/search?q=" . urlencode($track . ' ' . $artist) . "&type=track&limit=1";
-    $headers = ["Authorization: Bearer $accessToken"];
-    $ch = curl_init();
-    curl_setopt($ch, CURLOPT_URL, $searchUrl);
-    curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    $response = curl_exec($ch);
-    curl_close($ch);
-    $spotifyData = json_decode($response, true);
-
-    if (!empty($spotifyData['tracks']['items'][0]['album']['images'][0]['url'])) {
-        $albumImage = $spotifyData['tracks']['items'][0]['album']['images'][0]['url'];
+    global $config, $debugErrors;
+    $providerConfig = $config['providers'][$provider];
+    $url = rtrim($providerConfig['base_url'], '/') . $providerConfig['endpoints'][$endpoint];
+    $url .= '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+    $requestHeaders = array_merge(
+        $config['headers']['default'],
+        $provider === 'lrclib' ? $config['headers']['lrclib'] : [],
+        $headers
+    );
+    $headerLines = [];
+    foreach ($requestHeaders as $name => $value) {
+        $headerLines[] = $name . ': ' . $value;
     }
+
+    $curl = curl_init($url);
+    curl_setopt_array($curl, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_TIMEOUT => $config['timeout_seconds'],
+        CURLOPT_CONNECTTIMEOUT => $config['timeout_seconds'],
+        CURLOPT_HTTPHEADER => $headerLines,
+    ]);
+    $host = strtolower((string) ($_SERVER['HTTP_HOST'] ?? ''));
+    $host = preg_replace('/:\d+$/', '', $host);
+    if ($host === 'localhost' || $host === '127.0.0.1') {
+        curl_setopt($curl, CURLOPT_SSL_VERIFYPEER, false);
+        curl_setopt($curl, CURLOPT_SSL_VERIFYHOST, 0);
+    }
+    $body = curl_exec($curl);
+    $curlError = curl_error($curl);
+    $httpStatus = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
+    curl_close($curl);
+    if ($body === false || $curlError !== '' || $httpStatus < 200 || $httpStatus >= 300) {
+        $debugErrors[] = [
+            'url' => $url,
+            'curl_error' => $curlError,
+            'http_status' => $httpStatus,
+        ];
+        return null;
+    }
+    $data = json_decode($body, true);
+    if (!is_array($data)) {
+        $debugErrors[] = [
+            'url' => $url,
+            'curl_error' => '',
+            'http_status' => $httpStatus,
+            'response_error' => 'Invalid JSON response',
+        ];
+        return null;
+    }
+    return $data;
 }
 
-// === Final response ===
-echo json_encode([
-    "status" => "found",
-    "albumName" => $lyricsData['albumName'] ?? 'Unknown',
-    "duration" => $lyricsData['duration'] ?? 0,
-    // "plainLyrics" => $lyricsData['plainLyrics'],
-    "syncedLyrics" => $lyricsData['syncedLyrics'] ?? '',
-    "albumImage" => $albumImage
-]);
-?>
+$artist = trim((string) ($_GET['artist'] ?? ''));
+$track = trim((string) ($_GET['track'] ?? ''));
+if ($artist === '' || $track === '') {
+    http_response_code(400);
+    echo json_encode(['status' => 'error', 'message' => 'Artist and track are required.']);
+    exit;
+}
+
+try {
+    $lrclib = providerJson('lrclib', 'search', [
+        'q' => trim($track . ' ' . $artist),
+    ]);
+    $lyricsMatches = isset($lrclib[0])
+        ? $lrclib
+        : ($lrclib['results'] ?? []);
+    $lyricsData = $lyricsMatches[0] ?? [];
+
+    $itunes = providerJson('itunes', 'search', [
+        'term' => trim($track . ' ' . $artist),
+        'media' => 'music',
+        'limit' => 1,
+    ]);
+    $itunesTrack = $itunes['results'][0] ?? [];
+    $albumImage = $itunesTrack['artworkUrl100'] ?? '';
+    if ($albumImage !== '') {
+        $albumImage = preg_replace('/\d+x\d+bb/', '600x600bb', $albumImage);
+    }
+
+    if (!$lyricsData && !$itunesTrack) {
+        echo json_encode([
+            'status' => 'not_found',
+            'message' => 'No data found. Please enter it manually.',
+            'debug_errors' => $debugErrors,
+        ]);
+        exit;
+    }
+
+    echo json_encode([
+        'status' => 'found',
+        'albumName' => $lyricsData['albumName'] ?? $itunesTrack['collectionName'] ?? '',
+        'duration' => $lyricsData['duration'] ?? (isset($itunesTrack['trackTimeMillis'])
+            ? (int) round($itunesTrack['trackTimeMillis'] / 1000)
+            : 0),
+        'syncedLyrics' => $lyricsData['syncedLyrics'] ?? '',
+        'plainLyrics' => $lyricsData['plainLyrics'] ?? '',
+        'albumImage' => $albumImage,
+        'debug_errors' => $debugErrors,
+    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+} catch (Throwable $exception) {
+    error_log('Admin lyrics lookup failed: ' . $exception->getMessage());
+    http_response_code(502);
+    echo json_encode([
+        'status' => 'error',
+        'message' => $exception->getMessage(),
+        'debug_errors' => $debugErrors,
+    ]);
+}

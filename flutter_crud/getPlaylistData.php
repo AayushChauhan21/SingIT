@@ -1,6 +1,7 @@
 <?php
 header('Content-Type: application/json');
 include 'connection.php';
+include_once __DIR__ . '/media_url.php';
 
 if (!isset($_GET['playlist_id']) || empty($_GET['playlist_id'])) {
     echo json_encode(['error' => 'Playlist ID is required.']);
@@ -39,6 +40,7 @@ $songs = [];
 if ($result) {
     // 4. Fetch all the songs into an array
     while ($row = $result->fetch_assoc()) {
+        $row['image'] = publicMediaUrl($row['image'] ?? null);
         $songs[] = $row;
     }
 } else {

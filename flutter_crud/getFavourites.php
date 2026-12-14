@@ -2,6 +2,7 @@
 
 header("Content-Type: application/json");
 include 'connection.php'; 
+include_once __DIR__ . '/media_url.php';
 
 $response = [
     'songs_count'=>0,
@@ -55,6 +56,7 @@ if (isset($_GET['user_id'])) {
         while($row = $result_songs->fetch_assoc()) {
             // Cast sid to string to be safe for Dart
             $row['sid'] = (string)$row['sid']; 
+            $row['image'] = publicMediaUrl($row['image'] ?? null);
             $songs[] = $row;
         }
         // Add the songs array to the 'songs' key

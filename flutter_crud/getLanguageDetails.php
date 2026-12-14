@@ -2,6 +2,7 @@
 
 header("Content-Type: application/json");
 include 'connection.php';
+include_once __DIR__ . '/media_url.php';
 
 $response = [
     'language_info' => null,
@@ -74,6 +75,7 @@ if (isset($_GET['lid'])) {
     if ($result_songs) {
         $songs = [];
         while ($row = $result_songs->fetch_assoc()) {
+            $row['image'] = publicMediaUrl($row['image'] ?? null);
             $songs[] = $row;
         }
         // Add the songs array to the 'songs' key

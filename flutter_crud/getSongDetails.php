@@ -1,6 +1,7 @@
 <?php
 header('Content-Type: application/json');
 include 'connection.php'; // Make sure this path is correct
+include_once __DIR__ . '/media_url.php';
 
 if (!isset($_GET['sid']) || empty($_GET['sid'])) {
     echo json_encode(['error' => 'Song ID (sid) is required.']);
@@ -20,6 +21,7 @@ $songResult = $con->query("
         s.length, 
         s.instrumental, 
         s.vocal, 
+        s.original,
         s.lyrics,
         s.album,
         GROUP_CONCAT(DISTINCT l.name SEPARATOR ', ') AS language_names
@@ -74,12 +76,19 @@ while ($row = $genresResult->fetch_assoc()) {
 $output = [
     'sid' => $songDetails['sid'],
     'name' => $songDetails['name'],
-    'image' => $songDetails['image'],
-    'poster' => $songDetails['poster'],
+    'image' => publicMediaUrl($songDetails['image']),
+    'poster' => publicMediaUrl($songDetails['poster']),
     'length' => $songDetails['length'],
-    'instrumental' => $songDetails['instrumental'],
-    'vocal' => $songDetails['vocal'],
+    'instrumental' => publicMediaUrl($songDetails['instrumental']),
+    'vocal' => publicMediaUrl($songDetails['vocal']),
+    'original' => publicMediaUrl($songDetails['original']),
     'lyrics' => $songDetails['lyrics'],
+    'plain_lyrics' => null,
+    'release_year' => null,
+    'lyrics_offset_ms' => 0,
+    'audio_source' => null,
+    'lyrics_source' => null,
+    'sync_confidence' => null,
     'album' => $songDetails['album'],
     'languages' => $songDetails['language_names'], // This is the string
     'singers' => $singers, // This is the array

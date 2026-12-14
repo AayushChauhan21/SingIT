@@ -1,6 +1,7 @@
 <?php
 header('Content-Type: application/json');
 include 'connection.php';
+include_once __DIR__ . '/media_url.php';
 
 // 1. Get the user_id from the URL
 $user_id = $_GET['user_id'];
@@ -36,6 +37,7 @@ $result = mysqli_query($con, $sql);
 $songs = [];
 if (mysqli_num_rows($result) > 0) {
     while ($row = mysqli_fetch_assoc($result)) {
+        $row['image'] = publicMediaUrl($row['image'] ?? null);
         $songs[] = $row;
     }
 }
