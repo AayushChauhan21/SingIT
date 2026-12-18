@@ -539,7 +539,6 @@ function audioUrlFromValue($value, $depth = 0)
         return '';
     }
 
-    // Prefer highest bitrate explicitly when entries have quality tags (e.g. JioSaavn downloadUrl)
     if (array_is_list($value)) {
         $bestUrl = '';
         $bestBitrate = -1;
@@ -706,42 +705,32 @@ function veromeLyrics($title, $artist)
     return $data['syncedLyrics'] ?? $data['synced_lyrics'] ?? $data['lyrics'] ?? $data['lrc'] ?? '';
 }
 
-function pickBestLrclibMatch($matches, $trackDuration)
+function formatLrclibCandidate($match, $trackDuration)
 {
-    $syncedMatches = array_values(array_filter($matches, function ($match) {
-        return is_array($match)
-            && is_string($match['syncedLyrics'] ?? null)
-            && trim($match['syncedLyrics']) !== '';
-    }));
+    $candDuration = isset($match['duration']) && is_numeric($match['duration'])
+        ? (int) round((float) $match['duration'])
+        : null;
+    $diff = ($candDuration !== null && $trackDuration > 0)
+        ? (int) round($candDuration - $trackDuration)
+        : null;
 
-    if ($syncedMatches) {
-        if ($trackDuration > 0) {
-            $bestMatch = null;
-            $bestDiff = PHP_FLOAT_MAX;
-            foreach ($syncedMatches as $match) {
-                if (isset($match['duration']) && is_numeric($match['duration'])) {
-                    $diff = abs((float) $match['duration'] - $trackDuration);
-                    if ($diff <= 8 && $diff < $bestDiff) {
-                        $bestDiff = $diff;
-                        $bestMatch = $match;
-                    }
-                }
-            }
-            if ($bestMatch !== null) {
-                return $bestMatch;
-            }
-        }
-        return $syncedMatches[0];
-    }
-
-    return null;
+    return [
+        'id' => (string) ($match['id'] ?? ''),
+        'track_name' => decodeText($match['trackName'] ?? $match['name'] ?? ''),
+        'artist_name' => decodeText($match['artistName'] ?? ''),
+        'album_name' => decodeText($match['albumName'] ?? ''),
+        'duration' => $candDuration,
+        'diff' => $diff,
+        'synced_lyrics' => trim((string) ($match['syncedLyrics'] ?? '')),
+        'plain_lyrics' => trim((string) ($match['plainLyrics'] ?? '')),
+    ];
 }
 
 function lrclibLyrics($title, $singers, $duration)
 {
     $cleanedTitle = stripAllBrackets($title);
     if ($cleanedTitle === '') {
-        return ['synced' => '', 'plain' => '', 'duration' => null];
+        return ['synced' => '', 'plain' => '', 'duration' => null, 'candidates' => []];
     }
 
     $artistList = is_array($singers)
@@ -750,7 +739,9 @@ function lrclibLyrics($title, $singers, $duration)
     $primaryArtist = $artistList[0] ?? '';
     $trackDuration = is_numeric($duration) ? (float) $duration : 0.0;
 
-    // Step 1: Exact match (suppress 404 warnings since misses are normal)
+    $rawMatches = [];
+
+    // Step 1: Exact match attempt
     if ($primaryArtist !== '') {
         $params = [
             'track_name' => $cleanedTitle,
@@ -760,18 +751,12 @@ function lrclibLyrics($title, $singers, $duration)
             $params['duration'] = (int) round($trackDuration);
         }
         $exact = unwrapData(requestJson('lrclib', 'get', $params, [], true));
-        if (is_string($exact['syncedLyrics'] ?? null) && trim($exact['syncedLyrics']) !== '') {
-            return [
-                'synced' => $exact['syncedLyrics'],
-                'plain' => $exact['plainLyrics'] ?? '',
-                'duration' => isset($exact['duration']) && is_numeric($exact['duration'])
-                    ? (float) $exact['duration']
-                    : null,
-            ];
+        if (is_array($exact) && (!empty($exact['syncedLyrics']) || !empty($exact['plainLyrics']))) {
+            $rawMatches[] = $exact;
         }
     }
 
-    // Step 2: Stop-early search across up to 2 singers, then title-only
+    // Step 2: Search so the admin also gets alternative synced versions to pick from
     $queries = [];
     foreach (array_slice($artistList, 0, 2) as $artistName) {
         $queries[] = trim($cleanedTitle . ' ' . $artistName);
@@ -779,31 +764,75 @@ function lrclibLyrics($title, $singers, $duration)
     $queries[] = $cleanedTitle;
     $queries = array_values(array_unique(array_filter($queries)));
 
-    $plainFallback = null;
+    $foundSyncedCount = count(array_filter($rawMatches, function ($m) {
+        return !empty($m['syncedLyrics']);
+    }));
+
     foreach ($queries as $query) {
         $search = requestJson('lrclib', 'search', ['q' => $query], [], true);
         $matches = is_array($search) && array_is_list($search) ? $search : resultItems($search);
         if (!$matches) {
             continue;
         }
-        $syncedPick = pickBestLrclibMatch($matches, $trackDuration);
-        if ($syncedPick !== null) {
-            return [
-                'synced' => $syncedPick['syncedLyrics'],
-                'plain' => $syncedPick['plainLyrics'] ?? '',
-                'duration' => isset($syncedPick['duration']) && is_numeric($syncedPick['duration'])
-                    ? (float) $syncedPick['duration']
-                    : null,
-            ];
-        }
-        if ($plainFallback === null) {
-            foreach ($matches as $match) {
-                if (is_array($match) && is_string($match['plainLyrics'] ?? null) && trim($match['plainLyrics']) !== '') {
-                    $plainFallback = $match;
-                    break;
+        foreach ($matches as $match) {
+            if (is_array($match)) {
+                $rawMatches[] = $match;
+                if (!empty($match['syncedLyrics'])) {
+                    $foundSyncedCount++;
                 }
             }
         }
+        // Stop early once we have multiple synced options
+        if ($foundSyncedCount >= 3) {
+            break;
+        }
+    }
+
+    // Deduplicate synced candidates
+    $syncedCandidates = [];
+    $seenKeys = [];
+    $plainFallback = null;
+
+    foreach ($rawMatches as $match) {
+        if (!is_array($match)) {
+            continue;
+        }
+        $synced = is_string($match['syncedLyrics'] ?? null) ? trim($match['syncedLyrics']) : '';
+        $plain = is_string($match['plainLyrics'] ?? null) ? trim($match['plainLyrics']) : '';
+
+        if ($plainFallback === null && $plain !== '') {
+            $plainFallback = $match;
+        }
+        if ($synced === '') {
+            continue;
+        }
+        $dedupeKey = !empty($match['id']) ? 'id:' . $match['id'] : 'hash:' . md5($synced);
+        if (isset($seenKeys[$dedupeKey])) {
+            continue;
+        }
+        $seenKeys[$dedupeKey] = true;
+        $syncedCandidates[] = formatLrclibCandidate($match, $trackDuration);
+    }
+
+    // Sort candidates so closest duration to our audio track is always #1
+    if ($trackDuration > 0 && count($syncedCandidates) > 1) {
+        usort($syncedCandidates, function ($a, $b) {
+            $diffA = $a['diff'] === null ? PHP_INT_MAX : abs($a['diff']);
+            $diffB = $b['diff'] === null ? PHP_INT_MAX : abs($b['diff']);
+            return $diffA <=> $diffB;
+        });
+    }
+
+    $syncedCandidates = array_slice($syncedCandidates, 0, 10);
+
+    if ($syncedCandidates) {
+        $best = $syncedCandidates[0];
+        return [
+            'synced' => $best['synced_lyrics'],
+            'plain' => $best['plain_lyrics'] ?: ($plainFallback['plainLyrics'] ?? ''),
+            'duration' => $best['duration'],
+            'candidates' => $syncedCandidates,
+        ];
     }
 
     return [
@@ -812,6 +841,7 @@ function lrclibLyrics($title, $singers, $duration)
         'duration' => isset($plainFallback['duration']) && is_numeric($plainFallback['duration'])
             ? (float) $plainFallback['duration']
             : null,
+        'candidates' => [],
     ];
 }
 
@@ -835,6 +865,23 @@ function textValue($value)
     return '';
 }
 
+function addCoverCandidate(&$song, $url, $source, $label = '')
+{
+    if (!validHttpUrl($url)) {
+        return;
+    }
+    foreach ($song['cover_candidates'] as $existing) {
+        if ($existing['url'] === $url) {
+            return;
+        }
+    }
+    $song['cover_candidates'][] = [
+        'url' => $url,
+        'source' => $source,
+        'label' => $label !== '' ? $label : $source,
+    ];
+}
+
 function fillSongField(&$song, $field, $value, $provider)
 {
     global $providerSources;
@@ -850,6 +897,9 @@ function fillSongField(&$song, $field, $value, $provider)
 function fillNormalizedSong(&$song, $item, $provider)
 {
     $normalized = normalizedSong($item, $provider);
+    if (!empty($normalized['thumbnail'])) {
+        addCoverCandidate($song, $normalized['thumbnail'], $provider);
+    }
     fillSongField($song, 'title', cleanTitle($normalized['title']), $provider);
     fillSongField($song, 'singers', $normalized['singers'], $provider);
     fillSongField($song, 'album', $normalized['album'], $provider);
@@ -940,10 +990,14 @@ function anyFieldMissing($song, $fields)
 function fillDiscogsRelease(&$song, $release)
 {
     $provider = 'discogs';
+    $cover = $release['cover_image'] ?? $release['thumb'] ?? '';
+    if ($cover !== '') {
+        addCoverCandidate($song, $cover, $provider);
+    }
     fillSongField($song, 'album', decodeText($release['title'] ?? ''), $provider);
     fillSongField($song, 'singers', artistNames($release), $provider);
     fillSongField($song, 'release_year', yearFromDate($release['year'] ?? ''), $provider);
-    fillSongField($song, 'cover_url', $release['cover_image'] ?? $release['thumb'] ?? '', $provider);
+    fillSongField($song, 'cover_url', $cover, $provider);
     $genres = is_array($release['genre'] ?? null) ? $release['genre'] : [];
     fillSongField($song, 'genre', decodeText($genres[0] ?? ''), $provider);
 }
@@ -1021,12 +1075,14 @@ function detailAction($input)
         'release_year' => null,
         'duration_sec' => null,
         'cover_url' => '',
+        'cover_candidates' => [],
         'audio_url' => '',
         'audio_license' => [],
         'preview_url' => '',
         'preview_source' => '',
         'synced_lyrics' => '',
         'plain_lyrics' => '',
+        'lrclib_candidates' => [],
         'artist_bio' => '',
         'song_facts' => '',
         'fanart_url' => '',
@@ -1065,7 +1121,7 @@ function detailAction($input)
         $pairedLyricsLocked = true;
     }
 
-    // STEP 1: JioSaavn (Mirror Failover) — richest single call (full audio + metadata + language)
+    // STEP 1: JioSaavn (Mirror Failover) — richest single call
     $saavnItem = null;
     $saavnSearchItem = null;
     $saavnId = '';
@@ -1119,33 +1175,44 @@ function detailAction($input)
     $singersForLookup = $song['singers'] ?: $selectedSingers;
     $artist = $singersForLookup[0] ?? $artist;
 
-    // STEP 2: LRCLIB — Synced Lyrics (tries cleaned title + multiple singers, stops on first synced hit)
+    // STEP 2: LRCLIB — Synced Lyrics + Version Candidates
     if (!$pairedLyricsLocked && fieldIsMissing($song, 'synced_lyrics')) {
         $lrclib = lrclibLyrics($title, $singersForLookup, $song['duration_sec'] ?? 0);
+        $song['lrclib_candidates'] = $lrclib['candidates'] ?? [];
         fillSongField($song, 'synced_lyrics', $lrclib['synced'], 'lrclib');
         fillSongField($song, 'plain_lyrics', $lrclib['plain'], 'lrclib');
         if (!isMissingField($song['synced_lyrics']) || !isMissingField($song['plain_lyrics'])) {
             $song['lyrics_source'] = 'lrclib';
         }
         if ($lrclib['synced'] && $lrclib['duration'] !== null && $song['duration_sec'] !== null) {
-            $song['sync_confidence'] = abs($song['duration_sec'] - $lrclib['duration']) <= 3 ? 'high' : 'verify';
+            $song['sync_confidence'] = abs($song['duration_sec'] - $lrclib['duration']) <= 2 ? 'high' : 'verify';
         } elseif ($lrclib['synced']) {
             $song['sync_confidence'] = 'verify';
         }
     }
 
-    // STEP 3: iTunes — fast official call for missing genre, release year, cover art, or preview
+    // STEP 3: iTunes — fast official call for missing genre/year/cover OR extra thumbnail choice
     if (anyFieldMissing($song, ['title', 'singers', 'album', 'duration_sec', 'cover_url', 'genre', 'release_year'])
-        || (fieldIsMissing($song, 'audio_url') && fieldIsMissing($song, 'preview_url'))) {
+        || (fieldIsMissing($song, 'audio_url') && fieldIsMissing($song, 'preview_url'))
+        || count($song['cover_candidates']) < 2) {
         if ($source !== 'itunes' && trim($title . ' ' . $artist) !== '') {
             $itunesPayload = requestJson('itunes', 'search', [
                 'term' => trim(stripAllBrackets($title) . ' ' . $artist),
                 'media' => 'music',
                 'limit' => 5,
             ], [], true);
-            $itunes = $itunesPayload['results'][0] ?? null;
-            if (is_array($itunes)) {
-                fillNormalizedSong($song, $itunes, 'itunes');
+            $itunesResults = is_array($itunesPayload['results'] ?? null) ? $itunesPayload['results'] : [];
+            if (!empty($itunesResults[0]) && is_array($itunesResults[0])) {
+                fillNormalizedSong($song, $itunesResults[0], 'itunes');
+            }
+            // Add up to 1 distinct alternate iTunes artwork if available
+            foreach (array_slice($itunesResults, 1, 2) as $altItunes) {
+                if (is_array($altItunes)) {
+                    $altArt = normalizedSong($altItunes, 'itunes')['thumbnail'] ?? '';
+                    if ($altArt !== '') {
+                        addCoverCandidate($song, $altArt, 'itunes', 'iTunes (Alt)');
+                    }
+                }
             }
         }
     }
@@ -1162,6 +1229,9 @@ function detailAction($input)
                 fillSongField($song, 'genre', decodeText($artistRecord['strGenre'] ?? ''), 'theaudiodb');
                 fillSongField($song, 'artist_bio', decodeText($artistRecord['strBiographyEN'] ?? ''), 'theaudiodb');
                 fillSongField($song, 'fanart_url', $artistRecord['strArtistFanart'] ?? '', 'theaudiodb');
+                if (!empty($artistRecord['strArtistThumb'])) {
+                    addCoverCandidate($song, $artistRecord['strArtistThumb'], 'theaudiodb', 'TheAudioDB (Artist)');
+                }
                 break;
             }
         }
@@ -1174,14 +1244,18 @@ function detailAction($input)
         if (is_array($pipedData) && !empty($pipedData['audio_url'])) {
             fillSongField($song, 'audio_url', $pipedData['audio_url'], 'piped');
             $song['audio_source'] = 'piped';
-            fillSongField($song, 'cover_url', $pipedData['thumbnail'] ?? '', 'piped');
+            if (!empty($pipedData['thumbnail'])) {
+                addCoverCandidate($song, $pipedData['thumbnail'], 'piped');
+                fillSongField($song, 'cover_url', $pipedData['thumbnail'], 'piped');
+            }
             fillSongField($song, 'duration_sec', $pipedData['duration'] ?? null, 'piped');
         }
     }
 
-    // STEP 6: Deezer — only if core metadata/cover/preview is STILL missing
+    // STEP 6: Deezer — if core metadata/preview missing OR we want an HD 1000x1000 cover choice
     if (anyFieldMissing($song, ['title', 'singers', 'album', 'duration_sec', 'cover_url'])
-        || (fieldIsMissing($song, 'audio_url') && fieldIsMissing($song, 'preview_url'))) {
+        || (fieldIsMissing($song, 'audio_url') && fieldIsMissing($song, 'preview_url'))
+        || count($song['cover_candidates']) < 3) {
         if ($source !== 'deezer' && trim($title . ' ' . $artist) !== '') {
             $deezerPayload = requestJson('deezer', 'search', [
                 'q' => trim(stripAllBrackets($title) . ' ' . $artist),
@@ -1247,6 +1321,10 @@ function detailAction($input)
         foreach (resultItems($audiusPayload) as $audiusTrack) {
             $audiusAudio = licensedAudioInfo($audiusTrack, 'audius');
             if ($audiusAudio) {
+                $audiusNorm = normalizedSong($audiusTrack, 'audius');
+                if (!empty($audiusNorm['thumbnail'])) {
+                    addCoverCandidate($song, $audiusNorm['thumbnail'], 'audius');
+                }
                 fillSongField($song, 'audio_url', $audiusAudio['url'], 'audius');
                 $song['audio_source'] = 'audius';
                 $song['audio_license'] = $audiusAudio['license'];
@@ -1268,6 +1346,10 @@ function detailAction($input)
         foreach (resultItems($jamendoPayload) as $jamendoTrack) {
             $jamendoAudio = licensedAudioInfo($jamendoTrack, 'jamendo');
             if ($jamendoAudio) {
+                $jamendoNorm = normalizedSong($jamendoTrack, 'jamendo');
+                if (!empty($jamendoNorm['thumbnail'])) {
+                    addCoverCandidate($song, $jamendoNorm['thumbnail'], 'jamendo');
+                }
                 fillSongField($song, 'audio_url', $jamendoAudio['url'], 'jamendo');
                 $song['audio_source'] = 'jamendo';
                 $song['audio_license'] = $jamendoAudio['license'];

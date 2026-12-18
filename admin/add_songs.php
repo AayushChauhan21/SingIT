@@ -157,6 +157,145 @@ if ($response !== FALSE) {
     z-index: 2;
 }
 
+/* --- MULTI-API THUMBNAIL PICKER --- */
+.cover-candidates-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+    gap: 0.6rem;
+    margin-top: 0.5rem;
+}
+
+.cover-candidate-card {
+    position: relative;
+    border: 2px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    overflow: hidden;
+    cursor: pointer;
+    background: rgba(255, 255, 255, 0.02);
+    padding: 0;
+    transition: var(--transition-music);
+    aspect-ratio: 1 / 1;
+}
+
+.cover-candidate-card:hover {
+    border-color: rgba(170, 98, 199, 0.65);
+    transform: translateY(-2px);
+}
+
+.cover-candidate-card.active {
+    border-color: var(--accent-neon);
+    box-shadow: 0 0 0 2px rgba(170, 98, 199, 0.35);
+}
+
+.cover-candidate-card img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.cover-candidate-badge {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(11, 15, 25, 0.82);
+    color: #f8fafc;
+    font-size: 0.65rem;
+    font-weight: 600;
+    padding: 2px 4px;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* --- LYRICS SYNC TOOLBAR & WORD-BY-WORD LIVE STAGE --- */
+.lyrics-sync-toolbar {
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    padding: 0.75rem 1rem;
+    background: rgba(255, 255, 255, 0.02);
+    margin-bottom: 0.65rem;
+}
+
+.btn-sync-shift {
+    background-color: rgba(255, 255, 255, 0.05) !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    color: var(--text-primary) !important;
+    font-size: 0.78rem !important;
+    font-weight: 600 !important;
+    padding: 0.3rem 0.6rem !important;
+    border-radius: 6px !important;
+    transition: var(--transition-music) !important;
+}
+
+.btn-sync-shift:hover {
+    background-color: var(--accent-neon) !important;
+    border-color: var(--accent-neon) !important;
+}
+
+.lyrics-mode-badge {
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    background: rgba(170, 98, 199, 0.18);
+    color: #e9d5ff;
+    border: 1px solid rgba(170, 98, 199, 0.4);
+}
+
+.live-lyric-bar {
+    border-left: 3px solid var(--accent-neon);
+    background: rgba(170, 98, 199, 0.08);
+    border-radius: 0 10px 10px 0;
+    padding: 0.75rem 1rem;
+    font-size: 1.05rem;
+    color: var(--text-primary);
+    min-height: 3.4rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.live-lyric-line {
+    line-height: 1.7;
+    font-weight: 500;
+    word-wrap: break-word;
+}
+
+.live-lyric-next {
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+    opacity: 0.7;
+    min-height: 1.2rem;
+}
+
+.lrc-word {
+    display: inline-block;
+    border-radius: 5px;
+    padding: 0 2px;
+    cursor: pointer;
+    transition: color 0.08s ease, background-color 0.08s ease, transform 0.08s ease;
+}
+
+.lrc-word.upcoming {
+    color: rgba(248, 250, 252, 0.42);
+}
+
+.lrc-word.past {
+    color: #f8fafc;
+}
+
+.lrc-word.active {
+    color: #ffffff;
+    background-color: var(--accent-neon);
+    box-shadow: 0 0 12px rgba(170, 98, 199, 0.65);
+    font-weight: 700;
+    padding: 0 5px;
+    transform: scale(1.04);
+}
+
 .music-dropdown-trigger {
     border: 1px solid var(--input-border);
     padding: 0.85rem 1.25rem;
@@ -345,6 +484,13 @@ sweet-alert p {
                         <input type="hidden" name="albumImageUrl" id="albumImageUrl">
                         <input type="file" id="manualImage" name="manualImage" accept="image/*" class="d-none" />
                         <span class="error" id="imageError"></span>
+
+                        <!-- MULTI-API THUMBNAIL SELECTOR -->
+                        <div id="coverCandidatesWrapper" class="mt-3 d-none">
+                            <div class="field-title mb-1">Choose Thumbnail from APIs</div>
+                            <small class="text-muted d-block">Click any image to use it as the song cover.</small>
+                            <div id="coverCandidatesGrid" class="cover-candidates-grid"></div>
+                        </div>
                     </div>
 
                     <div>
@@ -461,13 +607,58 @@ sweet-alert p {
                         <span class="error" id="languageError"></span>
                     </div>
 
+                    <div class="col-md-12 col-sm-12">
+                        <div class="field-title">Selected Song Preview</div>
+                        <audio id="catalogAudioPreview" controls preload="none" class="w-100"
+                            aria-label="Preview selected song audio" hidden></audio>
+                        <small id="audioPreviewStatus" class="text-muted">Select a search result or attach a local audio file to preview sync.</small>
+                    </div>
+
                     <div class="col-12">
-                        <div class="field-title">Synced Lyrics Verbatim Transcripts</div>
-                        <textarea name="syncedLyrics" id="syncedLyrics" rows="4"
-                            placeholder="Paste or synchronize track lyrical transcripts workspace..."
-                            class="form-control music-input" style="min-height: 120px; resize: vertical;"></textarea>
+                        <div class="d-flex align-items-center justify-content-between mb-1">
+                            <div class="field-title mb-0">Synced Lyrics Verbatim Transcripts</div>
+                            <div class="d-flex align-items-center gap-2">
+                                <span id="lyricsModeBadge" class="lyrics-mode-badge d-none">Line-by-Line</span>
+                                <button type="button" class="btn btn-sync-shift" id="importLrcBtn">Load .LRC</button>
+                                <input type="file" id="importLrcFile" accept=".lrc,.elrc,.txt" class="d-none">
+                            </div>
+                        </div>
+
+                        <!-- LRCLIB VERSION PICKER + SYNC SHIFTER + LIVE WORD-BY-WORD STAGE -->
+                        <div id="lyricsSyncToolbar" class="lyrics-sync-toolbar d-none">
+                            <div id="lrclibVersionWrapper" class="mb-2 d-none">
+                                <label for="lrclibVersionSelect" class="small text-muted d-block mb-1">
+                                    LRCLIB Synced Versions (pick closest duration match):
+                                </label>
+                                <select id="lrclibVersionSelect" class="form-control form-select music-input py-1"></select>
+                            </div>
+
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                <div class="d-flex flex-wrap align-items-center gap-1">
+                                    <span class="small text-muted me-1">Shift Timings:</span>
+                                    <button type="button" class="btn btn-sync-shift" data-shift="-2">-2s</button>
+                                    <button type="button" class="btn btn-sync-shift" data-shift="-1">-1s</button>
+                                    <button type="button" class="btn btn-sync-shift" data-shift="-0.5">-0.5s</button>
+                                    <button type="button" class="btn btn-sync-shift" data-shift="0.5">+0.5s</button>
+                                    <button type="button" class="btn btn-sync-shift" data-shift="1">+1s</button>
+                                    <button type="button" class="btn btn-sync-shift" data-shift="2">+2s</button>
+                                    <button type="button" class="btn btn-sync-shift" id="resetLyricsSyncBtn">Reset</button>
+                                </div>
+                                <span id="syncOffsetBadge" class="small text-muted">Offset: 0.0s</span>
+                            </div>
+
+                            <div id="liveLyricPreview" class="live-lyric-bar mt-2 d-none">
+                                <div id="liveLyricText" class="live-lyric-line">Play audio above to test lyric sync…</div>
+                                <div id="liveLyricNext" class="live-lyric-next"></div>
+                            </div>
+                        </div>
+
+                        <textarea name="syncedLyrics" id="syncedLyrics" rows="6"
+                            placeholder="Supports line-by-line [00:12.30] and word-by-word [00:12.30] <00:12.30>Word <00:13.10>timing..."
+                            class="form-control music-input" style="min-height: 140px; resize: vertical;"></textarea>
                         <span class="error" id="lyricsError"></span>
                     </div>
+
                     <div class="col-12">
                         <div class="field-title">Plain Lyrics (saved when synced lyrics are empty)</div>
                         <textarea name="plainLyrics" id="plainLyrics" rows="4"
@@ -482,13 +673,6 @@ sweet-alert p {
                             <button type="button" class="btn btn-music-action-trigger" id="custom-button_original">SELECT AUDIO</button>
                         </div>
                         <input type="file" id="audio_original" name="audio_original" accept="audio/*" class="d-none">
-                    </div>
-
-                    <div class="col-md-12 col-sm-12">
-                        <div class="field-title">Selected Song Preview</div>
-                        <audio id="catalogAudioPreview" controls preload="none" class="w-100"
-                            aria-label="Preview selected song audio" hidden></audio>
-                        <small id="audioPreviewStatus" class="text-muted">Select a search result to preview its audio.</small>
                     </div>
 
                     <div class="col-md-12 col-sm-12">
@@ -601,7 +785,7 @@ window.addEventListener('click', () => {
 });
 $('.custom-dropdown-list-style').on('click', (e) => e.stopPropagation());
 
-const linkContainerToInput = (frameId, inputId, previewImgId, placeholderId) => {
+const linkContainerToInput = (frameId, inputId, previewImgId, placeholderId, onManualPick = null) => {
     const frame = document.getElementById(frameId);
     const input = document.getElementById(inputId);
     const preview = document.getElementById(previewImgId);
@@ -615,13 +799,19 @@ const linkContainerToInput = (frameId, inputId, previewImgId, placeholderId) => 
                 preview.src = e.target.result;
                 preview.style.display = 'block';
                 placeholder.style.display = 'none';
+                if (typeof onManualPick === 'function') {
+                    onManualPick();
+                }
             };
             reader.readAsDataURL(input.files[0]);
         }
     });
 };
 
-linkContainerToInput('trigger_manualImage', 'manualImage', 'albumImagePreview', 'albumPlaceholderText');
+linkContainerToInput('trigger_manualImage', 'manualImage', 'albumImagePreview', 'albumPlaceholderText', () => {
+    document.getElementById('albumImageUrl').value = '';
+    document.querySelectorAll('.cover-candidate-card.active').forEach(card => card.classList.remove('active'));
+});
 linkContainerToInput('trigger_posterImage', 'posterImage', 'posterImagePreview', 'posterPlaceholderText');
 
 document.getElementById("form1").addEventListener("submit", function(e) {
@@ -717,8 +907,29 @@ customFileSetup("audio_original", "custom-button_original", "custom-text_origina
     const audioPreviewStatus = document.getElementById("audioPreviewStatus");
     const audioUrlInput = document.getElementById("originalAudioUrl");
     const audioLicenseInput = document.getElementById("originalAudioLicenseJson");
+    const originalAudioInput = document.getElementById("audio_original");
     const originalAudioLabel = document.getElementById("custom-text_original");
+    const syncedLyricsInput = document.getElementById("syncedLyrics");
+    const plainLyricsInput = document.getElementById("plainLyrics");
+    const lyricsModeBadge = document.getElementById("lyricsModeBadge");
+    const importLrcBtn = document.getElementById("importLrcBtn");
+    const importLrcFile = document.getElementById("importLrcFile");
+    const lyricsSyncToolbar = document.getElementById("lyricsSyncToolbar");
+    const lrclibVersionWrapper = document.getElementById("lrclibVersionWrapper");
+    const lrclibVersionSelect = document.getElementById("lrclibVersionSelect");
+    const syncOffsetBadge = document.getElementById("syncOffsetBadge");
+    const resetLyricsSyncBtn = document.getElementById("resetLyricsSyncBtn");
+    const liveLyricPreview = document.getElementById("liveLyricPreview");
+    const liveLyricText = document.getElementById("liveLyricText");
+    const liveLyricNext = document.getElementById("liveLyricNext");
+    const coverCandidatesWrapper = document.getElementById("coverCandidatesWrapper");
+    const coverCandidatesGrid = document.getElementById("coverCandidatesGrid");
+    const albumImageUrlInput = document.getElementById("albumImageUrl");
+    const albumImagePreview = document.getElementById("albumImagePreview");
+    const albumPlaceholderText = document.getElementById("albumPlaceholderText");
+    const manualImageInput = document.getElementById("manualImage");
     const csrfInput = document.querySelector('input[name="csrf_token"]');
+
     if (!titleInput || !searchButton || !status || !results || !audioPreview
         || !audioPreviewStatus || !audioUrlInput || !audioLicenseInput || !csrfInput) {
         console.error("Song search controls or CSRF token are missing.");
@@ -728,10 +939,19 @@ customFileSetup("audio_original", "custom-button_original", "custom-text_origina
     let searchTimer = null;
     let requestVersion = 0;
     let previewReadyMessage = "Preview audio is ready. Press play to listen.";
+    let lrclibCandidates = [];
+    let baseSyncedLyrics = "";
+    let totalShiftSec = 0;
+    let parsedLrcLines = [];
+    let hasWordLevelTimings = false;
+    let renderedLineIndex = -2;
+    let activeWordSpans = [];
+    let syncRafId = null;
+    let localAudioBlobUrl = null;
 
     const sourceLabels = {
         jiosaavn: "JioSaavn",
-        piped: "Piped (YT Music)",
+        piped: "Piped",
         itunes: "iTunes",
         deezer: "Deezer",
         lrclib: "LRCLIB",
@@ -745,29 +965,594 @@ customFileSetup("audio_original", "custom-button_original", "custom-text_origina
         jamendo: "Jamendo"
     };
 
+    function formatDuration(sec) {
+        if (sec === null || sec === undefined || isNaN(sec)) return "?:??";
+        const total = Math.max(0, Math.round(Number(sec)));
+        const mins = Math.floor(total / 60);
+        const rem = total % 60;
+        return `${mins}:${String(rem).padStart(2, "0")}`;
+    }
+
+    function parseTimestampToSec(m, s, frac) {
+        const mins = parseInt(m, 10);
+        const secs = parseInt(s, 10);
+        const fracSec = frac ? parseFloat("0." + frac) : 0;
+        return mins * 60 + secs + fracSec;
+    }
+
+    // Shifts BOTH [mm:ss.xx] line tags AND <mm:ss.xx> word tags
+        // Shifts [mm:ss.xx], <mm:ss.xx>, and (mm:ss.xx) timestamps
+    function shiftLrcTimestamps(lrcText, shiftSec) {
+        if (!lrcText || !shiftSec) return lrcText;
+        const pairs = { "[": "]", "<": ">", "(": ")" };
+        return lrcText.replace(/([\[<(])(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?([\]>)])/g, (full, open, m, s, frac, close) => {
+            if (pairs[open] !== close) {
+                return full;
+            }
+            let total = parseTimestampToSec(m, s, frac) + shiftSec;
+            if (total < 0) total = 0;
+            const totalCentis = Math.round(total * 100);
+            const outMins = Math.floor(totalCentis / 6000);
+            const outSecs = Math.floor((totalCentis % 6000) / 100);
+            const outCentis = totalCentis % 100;
+            return `${open}${String(outMins).padStart(2, "0")}:${String(outSecs).padStart(2, "0")}.${String(outCentis).padStart(2, "0")}${close}`;
+        });
+    }
+
+
+    function splitWordToken(rawChunk) {
+        const leadingSpace = /^\s+/.test(rawChunk) ? " " : "";
+        const trailingSpace = /\s+$/.test(rawChunk) ? " " : "";
+        const core = rawChunk.trim();
+        return { leadingSpace, core, trailingSpace };
+    }
+
+    function parseTimedWordSegments(content, defaultStartTime, tagRegex) {
+        const matches = [...content.matchAll(tagRegex)];
+        if (!matches.length) {
+            return { words: [], explicitEndTime: null };
+        }
+
+        const words = [];
+        let explicitEndTime = null;
+
+        // Text appearing before the first inline word tag inherits the line's start time
+        const firstIndex = matches[0].index;
+        if (firstIndex > 0) {
+            const prefixRaw = content.slice(0, firstIndex);
+            const { core, trailingSpace } = splitWordToken(prefixRaw);
+            if (core !== "") {
+                words.push({
+                    time: defaultStartTime,
+                    endTime: null,
+                    text: core,
+                    trailingSpace
+                });
+            }
+        }
+
+        matches.forEach((match, i) => {
+            const wordTime = parseTimestampToSec(match[1], match[2], match[3]);
+            const segStart = match.index + match[0].length;
+            const segEnd = i + 1 < matches.length ? matches[i + 1].index : content.length;
+            const rawChunk = content.slice(segStart, segEnd);
+            const { leadingSpace, core, trailingSpace } = splitWordToken(rawChunk);
+
+            // Preserve space between previous token and this token if rawChunk had leading whitespace
+            if (leadingSpace && words.length > 0 && !words[words.length - 1].trailingSpace) {
+                words[words.length - 1].trailingSpace = " ";
+            }
+
+            if (core === "") {
+                // Trailing end-timestamp marker like <00:15.40> at end of line
+                if (words.length > 0 && words[words.length - 1].endTime === null) {
+                    words[words.length - 1].endTime = wordTime;
+                }
+                if (i === matches.length - 1) {
+                    explicitEndTime = wordTime;
+                }
+                return;
+            }
+
+            words.push({
+                time: wordTime,
+                endTime: null,
+                text: core,
+                trailingSpace
+            });
+        });
+
+        for (let i = 0; i < words.length; i++) {
+            if (words[i].endTime === null && i + 1 < words.length) {
+                words[i].endTime = words[i + 1].time;
+            }
+        }
+
+        return { words, explicitEndTime };
+    }
+
+        function parseLrcLines(lrcText) {
+        const lines = [];
+        let foundWords = false;
+        if (!lrcText) {
+            hasWordLevelTimings = false;
+            return lines;
+        }
+
+        const leadingBracketRegex = /^(?:\s*\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\])+/;
+        const singleBracketRegex = /\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]/g;
+        const angleTagRegex = /<(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?>/g;
+        const parenTagRegex = /\((\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\)/g;
+
+        lrcText.split(/\r?\n/).forEach(rawLine => {
+            const trimmedLine = rawLine.trim();
+            if (!trimmedLine) return;
+
+            const leadingMatch = trimmedLine.match(leadingBracketRegex);
+            let lineStartTimes = [];
+            let remainder = trimmedLine;
+
+            if (leadingMatch) {
+                const prefixTags = [...leadingMatch[0].matchAll(singleBracketRegex)];
+                lineStartTimes = prefixTags.map(m => parseTimestampToSec(m[1], m[2], m[3]));
+                remainder = trimmedLine.slice(leadingMatch[0].length);
+            }
+
+            // Case 1: Enhanced LRC using <mm:ss.xx> word timestamps
+            if (/<(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?>/.test(remainder)) {
+                const startTimes = lineStartTimes.length ? lineStartTimes : [null];
+                startTimes.forEach(startTime => {
+                    const firstAngle = remainder.match(/<(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?>/);
+                    const baseTime = startTime !== null
+                        ? startTime
+                        : parseTimestampToSec(firstAngle[1], firstAngle[2], firstAngle[3]);
+                    const { words, explicitEndTime } = parseTimedWordSegments(remainder, baseTime, angleTagRegex);
+                    const plainText = words.map(w => w.text + w.trailingSpace).join("").trim();
+                    if (words.length) {
+                        foundWords = true;
+                        lines.push({
+                            time: Math.min(baseTime, words[0].time),
+                            endTime: explicitEndTime,
+                            text: plainText,
+                            words
+                        });
+                    }
+                });
+                return;
+            }
+
+            // Case 2: Parenthesis word-by-word LRC like (00:20.20) Khairiyat (00:21.59) puchho
+            if (/\((\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\)/.test(remainder)) {
+                const startTimes = lineStartTimes.length ? lineStartTimes : [null];
+                startTimes.forEach(startTime => {
+                    const firstParen = remainder.match(/\((\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\)/);
+                    const baseTime = startTime !== null
+                        ? startTime
+                        : parseTimestampToSec(firstParen[1], firstParen[2], firstParen[3]);
+                    const { words, explicitEndTime } = parseTimedWordSegments(remainder, baseTime, parenTagRegex);
+                    const plainText = words.map(w => w.text + w.trailingSpace).join("").trim();
+                    if (words.length) {
+                        if (words.length > 1) {
+                            foundWords = true;
+                        }
+                        lines.push({
+                            time: Math.min(baseTime, words[0].time),
+                            endTime: explicitEndTime,
+                            text: plainText,
+                            words
+                        });
+                    }
+                });
+                return;
+            }
+
+            // Case 3: Inline square-bracket word-by-word LRC like [00:12.30]Word [00:13.10]Next
+            if (lineStartTimes.length && /\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]/.test(remainder)) {
+                const baseTime = lineStartTimes[0];
+                const { words, explicitEndTime } = parseTimedWordSegments(remainder, baseTime, singleBracketRegex);
+                const plainText = words.map(w => w.text + w.trailingSpace).join("").trim();
+                if (words.length) {
+                    foundWords = true;
+                    lines.push({
+                        time: Math.min(baseTime, words[0].time),
+                        endTime: explicitEndTime,
+                        text: plainText,
+                        words
+                    });
+                }
+                return;
+            }
+
+            // Case 4: Standard line-by-line LRC
+            if (lineStartTimes.length) {
+                const cleanText = remainder.trim();
+                lineStartTimes.forEach(startTime => {
+                    lines.push({
+                        time: startTime,
+                        endTime: null,
+                        text: cleanText,
+                        words: []
+                    });
+                });
+            }
+        });
+
+        lines.sort((a, b) => a.time - b.time);
+
+        for (let i = 0; i < lines.length; i++) {
+            const nextLineTime = i + 1 < lines.length ? lines[i + 1].time : lines[i].time + 5;
+            if (lines[i].endTime === null) {
+                lines[i].endTime = nextLineTime;
+            }
+            if (lines[i].words.length) {
+                const lastWord = lines[i].words[lines[i].words.length - 1];
+                if (lastWord.endTime === null) {
+                    lastWord.endTime = Math.max(lines[i].endTime, lastWord.time + 0.5);
+                }
+            }
+        }
+
+        hasWordLevelTimings = foundWords;
+        return lines;
+    }
+
+
+    function updateLyricsModeBadge() {
+        if (!parsedLrcLines.length) {
+            lyricsModeBadge.classList.add("d-none");
+            return;
+        }
+        lyricsModeBadge.textContent = hasWordLevelTimings
+            ? "Word-by-Word Karaoke"
+            : "Line-by-Line Synced";
+        lyricsModeBadge.classList.remove("d-none");
+    }
+
+    function renderActiveLineDom(lineIndex) {
+        renderedLineIndex = lineIndex;
+        activeWordSpans = [];
+        liveLyricText.replaceChildren();
+
+        if (lineIndex < 0 || !parsedLrcLines[lineIndex]) {
+            liveLyricText.textContent = "♪ …";
+            liveLyricNext.textContent = parsedLrcLines[0]?.text ? `Next: ${parsedLrcLines[0].text}` : "";
+            return;
+        }
+
+        const line = parsedLrcLines[lineIndex];
+        const nextLine = parsedLrcLines[lineIndex + 1];
+        liveLyricNext.textContent = nextLine && nextLine.text ? `Next: ${nextLine.text}` : "";
+
+        if (line.words && line.words.length) {
+            line.words.forEach(word => {
+                const span = document.createElement("span");
+                span.className = "lrc-word upcoming";
+                span.textContent = word.text;
+                span.title = `Jump to ${formatDuration(word.time)}`;
+                span.addEventListener("click", () => {
+                    if (!audioPreview.hidden) {
+                        audioPreview.currentTime = word.time;
+                        if (audioPreview.paused) {
+                            audioPreview.play().catch(() => {});
+                        }
+                    }
+                });
+                liveLyricText.appendChild(span);
+                if (word.trailingSpace) {
+                    liveLyricText.appendChild(document.createTextNode(word.trailingSpace));
+                }
+                activeWordSpans.push({ el: span, word });
+            });
+        } else {
+            liveLyricText.textContent = line.text || "♪ …";
+        }
+    }
+
+    function updateLiveLyricDisplay() {
+        if (!parsedLrcLines.length) {
+            liveLyricPreview.classList.add("d-none");
+            return;
+        }
+        liveLyricPreview.classList.remove("d-none");
+        if (audioPreview.hidden || (!audioPreview.currentTime && audioPreview.paused)) {
+            if (renderedLineIndex !== -3) {
+                renderedLineIndex = -3;
+                activeWordSpans = [];
+                liveLyricText.textContent = hasWordLevelTimings
+                    ? "Play audio above to see word-by-word highlight…"
+                    : "Play audio above to test lyric sync…";
+                liveLyricNext.textContent = parsedLrcLines[0]?.text ? `First line: ${parsedLrcLines[0].text}` : "";
+            }
+            return;
+        }
+
+        const now = audioPreview.currentTime;
+        let activeIndex = -1;
+        for (let i = 0; i < parsedLrcLines.length; i++) {
+            if (parsedLrcLines[i].time <= now) {
+                activeIndex = i;
+            } else {
+                break;
+            }
+        }
+
+        if (activeIndex !== renderedLineIndex) {
+            renderActiveLineDom(activeIndex);
+        }
+
+        // Highlight exact active word when word-by-word timestamps exist
+        if (activeWordSpans.length) {
+            let activeWordIdx = -1;
+            for (let i = 0; i < activeWordSpans.length; i++) {
+                const w = activeWordSpans[i].word;
+                if (now >= w.time && now < w.endTime) {
+                    activeWordIdx = i;
+                    break;
+                }
+            }
+
+            for (let i = 0; i < activeWordSpans.length; i++) {
+                const { el, word } = activeWordSpans[i];
+                let stateClass = "upcoming";
+                if (i === activeWordIdx) {
+                    stateClass = "active";
+                } else if (now >= word.endTime || (activeWordIdx !== -1 && i < activeWordIdx)) {
+                    stateClass = "past";
+                }
+                const targetClass = `lrc-word ${stateClass}`;
+                if (el.className !== targetClass) {
+                    el.className = targetClass;
+                }
+            }
+        }
+    }
+
+    function stopSyncLoop() {
+        if (syncRafId !== null) {
+            window.cancelAnimationFrame(syncRafId);
+            syncRafId = null;
+        }
+    }
+
+    function startSyncLoop() {
+        stopSyncLoop();
+        const tick = () => {
+            updateLiveLyricDisplay();
+            if (!audioPreview.paused && !audioPreview.ended) {
+                syncRafId = window.requestAnimationFrame(tick);
+            } else {
+                syncRafId = null;
+            }
+        };
+        syncRafId = window.requestAnimationFrame(tick);
+    }
+
+    function updateOffsetBadge() {
+        const sign = totalShiftSec > 0 ? "+" : "";
+        syncOffsetBadge.textContent = `Offset: ${sign}${totalShiftSec.toFixed(1)}s`;
+    }
+
+    function refreshParsedLyrics(lrcText) {
+        parsedLrcLines = parseLrcLines(lrcText);
+        renderedLineIndex = -2;
+        updateLyricsModeBadge();
+        updateLiveLyricDisplay();
+    }
+
+    function setSyncedLyricsBase(lrcText) {
+        baseSyncedLyrics = lrcText || "";
+        totalShiftSec = 0;
+        syncedLyricsInput.value = baseSyncedLyrics;
+        updateOffsetBadge();
+        refreshParsedLyrics(baseSyncedLyrics);
+        if (baseSyncedLyrics.trim() !== "") {
+            lyricsSyncToolbar.classList.remove("d-none");
+        } else if (!lrclibCandidates.length) {
+            lyricsSyncToolbar.classList.add("d-none");
+        }
+    }
+
+    function applyLyricsShift(deltaSec) {
+        if (!baseSyncedLyrics.trim()) return;
+        totalShiftSec = Math.round((totalShiftSec + deltaSec) * 100) / 100;
+        const shifted = shiftLrcTimestamps(baseSyncedLyrics, totalShiftSec);
+        syncedLyricsInput.value = shifted;
+        updateOffsetBadge();
+        refreshParsedLyrics(shifted);
+    }
+
+    document.querySelectorAll(".btn-sync-shift[data-shift]").forEach(btn => {
+        btn.addEventListener("click", () => {
+            const delta = parseFloat(btn.dataset.shift || "0");
+            if (!isNaN(delta) && delta !== 0) {
+                applyLyricsShift(delta);
+            }
+        });
+    });
+
+    resetLyricsSyncBtn.addEventListener("click", () => {
+        if (!baseSyncedLyrics.trim()) return;
+        totalShiftSec = 0;
+        syncedLyricsInput.value = baseSyncedLyrics;
+        updateOffsetBadge();
+        refreshParsedLyrics(baseSyncedLyrics);
+    });
+
+    syncedLyricsInput.addEventListener("input", () => {
+        baseSyncedLyrics = syncedLyricsInput.value;
+        totalShiftSec = 0;
+        updateOffsetBadge();
+        refreshParsedLyrics(baseSyncedLyrics);
+        if (parsedLrcLines.length) {
+            lyricsSyncToolbar.classList.remove("d-none");
+        }
+    });
+
+    // Import local .lrc / .elrc word-by-word or line-by-line file
+    importLrcBtn.addEventListener("click", () => importLrcFile.click());
+    importLrcFile.addEventListener("change", () => {
+        const file = importLrcFile.files && importLrcFile.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = e => {
+            setSyncedLyricsBase(String(e.target.result || ""));
+            importLrcFile.value = "";
+        };
+        reader.readAsText(file, "UTF-8");
+    });
+
+    // Load manually selected Original Song Audio into the preview player for offline sync testing
+    if (originalAudioInput) {
+        originalAudioInput.addEventListener("change", () => {
+            const file = originalAudioInput.files && originalAudioInput.files[0];
+            if (!file) return;
+            if (localAudioBlobUrl) {
+                URL.revokeObjectURL(localAudioBlobUrl);
+            }
+            localAudioBlobUrl = URL.createObjectURL(file);
+            audioUrlInput.value = "";
+            audioLicenseInput.value = "";
+            setAudioPreview(
+                localAudioBlobUrl,
+                "Select an audio file to preview.",
+                `Local audio "${file.name}" ready. Press play to verify lyric sync.`
+            );
+        });
+    }
+
+    lrclibVersionSelect.addEventListener("change", () => {
+        const idx = parseInt(lrclibVersionSelect.value, 10);
+        const picked = lrclibCandidates[idx];
+        if (!picked) return;
+        setSyncedLyricsBase(picked.synced_lyrics || "");
+        if (picked.plain_lyrics && !plainLyricsInput.value.trim()) {
+            plainLyricsInput.value = picked.plain_lyrics;
+        }
+    });
+
+    function populateLrclibVersions(candidates) {
+        lrclibCandidates = Array.isArray(candidates) ? candidates : [];
+        lrclibVersionSelect.replaceChildren();
+        if (!lrclibCandidates.length) {
+            lrclibVersionWrapper.classList.add("d-none");
+            return;
+        }
+        lrclibCandidates.forEach((cand, idx) => {
+            const opt = document.createElement("option");
+            opt.value = String(idx);
+            let diffLabel = "";
+            if (cand.diff !== null && cand.diff !== undefined) {
+                diffLabel = cand.diff === 0
+                    ? " · exact length"
+                    : ` · ${cand.diff > 0 ? "+" : ""}${cand.diff}s diff`;
+            }
+            const labelParts = [
+                `#${idx + 1}`,
+                cand.track_name || "Untitled",
+                cand.artist_name ? `— ${cand.artist_name}` : "",
+                `(${formatDuration(cand.duration)}${diffLabel})`
+            ].filter(Boolean);
+            opt.textContent = labelParts.join(" ");
+            lrclibVersionSelect.appendChild(opt);
+        });
+        lrclibVersionWrapper.classList.remove("d-none");
+        lyricsSyncToolbar.classList.remove("d-none");
+    }
+
+    function applySelectedCover(url) {
+        albumImageUrlInput.value = url || "";
+        if (url) {
+            manualImageInput.value = "";
+            albumImagePreview.src = url;
+            albumImagePreview.style.display = "block";
+            albumPlaceholderText.style.display = "none";
+        }
+        coverCandidatesGrid.querySelectorAll(".cover-candidate-card").forEach(card => {
+            card.classList.toggle("active", card.dataset.url === url);
+        });
+    }
+
+    function renderCoverCandidates(candidates, selectedUrl) {
+        coverCandidatesGrid.replaceChildren();
+        const list = Array.isArray(candidates) ? candidates : [];
+        if (!list.length) {
+            coverCandidatesWrapper.classList.add("d-none");
+            return;
+        }
+        list.forEach(item => {
+            if (!item || !item.url) return;
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "cover-candidate-card" + (item.url === selectedUrl ? " active" : "");
+            btn.dataset.url = item.url;
+            const displayLabel = sourceLabels[item.label] || sourceLabels[item.source] || item.label || item.source || "API";
+            btn.title = `Use thumbnail from ${displayLabel}`;
+
+            const img = document.createElement("img");
+            img.src = item.url;
+            img.alt = `${displayLabel} cover`;
+            img.loading = "lazy";
+            img.addEventListener("error", () => {
+                btn.remove();
+                if (!coverCandidatesGrid.children.length) {
+                    coverCandidatesWrapper.classList.add("d-none");
+                }
+            });
+
+            const badge = document.createElement("span");
+            badge.className = "cover-candidate-badge";
+            badge.textContent = displayLabel;
+
+            btn.appendChild(img);
+            btn.appendChild(badge);
+            btn.addEventListener("click", () => applySelectedCover(item.url));
+            coverCandidatesGrid.appendChild(btn);
+        });
+        coverCandidatesWrapper.classList.toggle("d-none", !coverCandidatesGrid.children.length);
+    }
+
     function setAudioPreview(
         url,
         emptyStatus = "Select a search result to load its preview audio.",
         readyStatus = "Preview audio is ready. Press play to listen."
     ) {
+        stopSyncLoop();
         audioPreview.pause();
         audioPreview.removeAttribute("src");
         audioPreview.hidden = true;
         previewReadyMessage = readyStatus;
+        renderedLineIndex = -2;
         if (!url) {
             audioPreviewStatus.textContent = emptyStatus;
+            updateLiveLyricDisplay();
             return;
         }
         audioPreview.src = url;
         audioPreview.hidden = false;
         audioPreviewStatus.textContent = "Loading audio…";
         audioPreview.load();
+        updateLiveLyricDisplay();
     }
 
     audioPreview.addEventListener("loadedmetadata", () => {
         audioPreviewStatus.textContent = previewReadyMessage;
+        if (!document.getElementById("duration").value.trim() && isFinite(audioPreview.duration)) {
+            document.getElementById("duration").value = Math.round(audioPreview.duration);
+        }
     });
+    audioPreview.addEventListener("play", startSyncLoop);
+    audioPreview.addEventListener("pause", () => {
+        stopSyncLoop();
+        updateLiveLyricDisplay();
+    });
+    audioPreview.addEventListener("ended", () => {
+        stopSyncLoop();
+        updateLiveLyricDisplay();
+    });
+    audioPreview.addEventListener("timeupdate", updateLiveLyricDisplay);
+    audioPreview.addEventListener("seeked", updateLiveLyricDisplay);
     audioPreview.addEventListener("error", () => {
+        stopSyncLoop();
         audioPreviewStatus.textContent = "The audio preview could not be played in browser. The audio URL is still attached if available.";
     });
 
@@ -815,10 +1600,24 @@ customFileSetup("audio_original", "custom-button_original", "custom-text_origina
             option.className = "list-group-item list-group-item-action text-start";
             option.setAttribute("role", "option");
             option.textContent = `${item.title} — ${(item.singers || []).join(", ") || "Unknown artist"}`
-                + ` · ${item.album || "Unknown album"} · ${item.duration || "?"} sec · ${sourceLabels[item.source] || item.source}`;
+                + ` · ${item.album || "Unknown album"} · ${formatDuration(item.duration)} · ${sourceLabels[item.source] || item.source}`;
             option.addEventListener("click", () => loadDetails(item));
             results.appendChild(option);
         });
+    }
+
+    function resetAutoFillUi() {
+        audioUrlInput.value = "";
+        audioLicenseInput.value = "";
+        if (originalAudioLabel) {
+            originalAudioLabel.textContent = "No original audio file attached.";
+        }
+        lrclibCandidates = [];
+        lrclibVersionWrapper.classList.add("d-none");
+        lyricsSyncToolbar.classList.add("d-none");
+        lyricsModeBadge.classList.add("d-none");
+        coverCandidatesWrapper.classList.add("d-none");
+        coverCandidatesGrid.replaceChildren();
     }
 
     async function search(query, version) {
@@ -837,11 +1636,7 @@ customFileSetup("audio_original", "custom-button_original", "custom-text_origina
 
     function searchCurrentTitle() {
         window.clearTimeout(searchTimer);
-        audioUrlInput.value = "";
-        audioLicenseInput.value = "";
-        if (originalAudioLabel) {
-            originalAudioLabel.textContent = "No original audio file attached.";
-        }
+        resetAutoFillUi();
         setAudioPreview("", "Select a result below to load its audio.");
         const query = titleInput.value.trim();
         const version = ++requestVersion;
@@ -875,8 +1670,9 @@ customFileSetup("audio_original", "custom-button_original", "custom-text_origina
     async function loadDetails(selection) {
         const version = ++requestVersion;
         results.classList.add("d-none");
+        resetAutoFillUi();
         setAudioPreview("", "Loading full audio…");
-        status.textContent = "Fetching full song, synced lyrics, and metadata…";
+        status.textContent = "Fetching full song, synced lyrics, thumbnails, and metadata…";
         try {
             const data = await request({action: "details", selection});
             if (version !== requestVersion) return;
@@ -884,8 +1680,11 @@ customFileSetup("audio_original", "custom-button_original", "custom-text_origina
             document.getElementById("trackName").value = song.title || "";
             document.getElementById("albumName").value = song.album || "";
             document.getElementById("duration").value = song.duration_sec || "";
-            document.getElementById("syncedLyrics").value = song.synced_lyrics || "";
-            document.getElementById("plainLyrics").value = song.plain_lyrics || "";
+            plainLyricsInput.value = song.plain_lyrics || "";
+
+            populateLrclibVersions(song.lrclib_candidates || []);
+            setSyncedLyricsBase(song.synced_lyrics || "");
+
             audioUrlInput.value = song.audio_url || "";
             audioLicenseInput.value = song.audio_license && song.audio_url
                 ? JSON.stringify(song.audio_license)
@@ -900,7 +1699,7 @@ customFileSetup("audio_original", "custom-button_original", "custom-text_origina
 
             const previewUrl = song.audio_url || song.preview_url || "";
             const readyMsg = song.audio_url
-                ? `Full audio from ${audioSourceName} is ready. Press play to listen.`
+                ? `Full audio from ${audioSourceName} is ready. Press play to verify lyric sync.`
                 : `30s preview from ${sourceLabels[song.preview_source] || song.preview_source || "provider"} only — attach full audio manually.`;
             setAudioPreview(
                 previewUrl,
@@ -908,15 +1707,15 @@ customFileSetup("audio_original", "custom-button_original", "custom-text_origina
                 readyMsg
             );
 
-            document.getElementById("albumImageUrl").value = song.cover_url || "";
-            document.getElementById("posterImageUrl").value = song.fanart_url || "";
-            const preview = document.getElementById("albumImagePreview");
-            const placeholder = document.getElementById("albumPlaceholderText");
-            if (song.cover_url) {
-                preview.src = song.cover_url;
-                preview.style.display = "block";
-                placeholder.style.display = "none";
+            // Cover Art + Multi-API Thumbnail Picker
+            const coverCandidates = Array.isArray(song.cover_candidates) ? song.cover_candidates : [];
+            const initialCover = song.cover_url || (coverCandidates[0] ? coverCandidates[0].url : "");
+            renderCoverCandidates(coverCandidates, initialCover);
+            if (initialCover) {
+                applySelectedCover(initialCover);
             }
+
+            document.getElementById("posterImageUrl").value = song.fanart_url || "";
             if (song.fanart_url) {
                 const posterPreview = document.getElementById("posterImagePreview");
                 posterPreview.src = song.fanart_url;
@@ -938,6 +1737,9 @@ customFileSetup("audio_original", "custom-button_original", "custom-text_origina
             const statusParts = [
                 sourceParts.length ? sourceParts.join(" | ") : "No provider returned song details."
             ];
+            if (song.sync_confidence) {
+                statusParts.push(`Sync: ${song.sync_confidence}.`);
+            }
             if (data.missing_fields && data.missing_fields.length) {
                 statusParts.push(`Missing: ${data.missing_fields.join(", ")}.`);
             }
@@ -967,11 +1769,7 @@ customFileSetup("audio_original", "custom-button_original", "custom-text_origina
 
     titleInput.addEventListener("input", () => {
         window.clearTimeout(searchTimer);
-        audioUrlInput.value = "";
-        audioLicenseInput.value = "";
-        if (originalAudioLabel) {
-            originalAudioLabel.textContent = "No original audio file attached.";
-        }
+        resetAutoFillUi();
         setAudioPreview("", "Search for a song, then select a result to load its audio.");
         const query = titleInput.value.trim();
         const version = ++requestVersion;
