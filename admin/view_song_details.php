@@ -489,6 +489,40 @@ $row = $songDetails;
     margin-top: 1.5rem;
 }
 
+.current-lyrics-panel {
+    margin-top: 1rem;
+    padding: 0.9rem 1rem;
+    border-left: 3px solid var(--music-green);
+    border-radius: 0 12px 12px 0;
+    background: rgba(30, 215, 96, 0.08);
+}
+
+.current-lyrics-label {
+    margin-bottom: 0.35rem;
+    color: var(--music-green);
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.current-lyrics-line {
+    min-height: 1.5em;
+    color: var(--music-text);
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.current-lyrics-next {
+    min-height: 1.2em;
+    margin-top: 0.25rem;
+    color: var(--music-muted);
+    font-size: 0.82rem;
+    overflow-wrap: anywhere;
+}
+
 .daw-console-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1056,15 +1090,67 @@ if ($row) {
                         <i class="uil uil-sliders-v-alt"></i>
                     </div>
                     <div>
-                        <p class="music-label">DAW Master Mix Console</p>
-                        <h3 class="music-heading">Isolated Engineering Audio Stems</h3>
+                        <p class="music-label">Audio Playback Console</p>
+                        <h3 class="music-heading">Original Song & Isolated Stems</h3>
                     </div>
                 </div>
             </div>
 
             <div class="daw-console-grid">
 
-                <!-- CHANNEL STRIP 1: INSTRUMENTAL MIX CHANNEL -->
+                <!-- CHANNEL STRIP 1: ORIGINAL SONG -->
+                <div class="daw-channel-strip">
+                    <div class="daw-strip-header">
+                        <div class="daw-identity-block">
+                            <div class="daw-avatar-icon">
+                                <i class="uil uil-play-circle"></i>
+                            </div>
+                            <div>
+                                <h4 class="daw-track-name">Original Song</h4>
+                                <span class="daw-track-meta">Full track playback</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <?php if (!empty($row['original'])): ?>
+                        <div class="daw-hardware-wrapper">
+                            <span class="daw-quality-badge">Original</span>
+
+                            <div class="custom-audio-player flex-grow-1 mx-2">
+                                <button class="play-pause-btn inst-gradient" onclick="togglePlay('originalPlayer')"
+                                    aria-label="Play or pause original song">
+                                    <i class="uil uil-play"></i>
+                                </button>
+                                <span class="audio-time" id="currentTime-originalPlayer">0:00</span>
+
+                                <div class="audio-progress" onclick="seek(event, 'originalPlayer')">
+                                    <div class="audio-progress-bar inst-gradient" id="originalBar">
+                                        <div class="progress-knob"></div>
+                                    </div>
+                                </div>
+
+                                <span class="audio-time" id="totalTime-originalPlayer">0:00</span>
+                                <audio id="originalPlayer" class="hidden-audio"
+                                    src="<?= htmlspecialchars($row['original'], ENT_QUOTES, 'UTF-8') ?>"
+                                    preload="metadata"></audio>
+                            </div>
+                        </div>
+                    <?php else: ?>
+                        <div class="daw-hardware-wrapper">
+                            <span class="daw-track-meta">Original audio is not available for this song.</span>
+                        </div>
+                    <?php endif; ?>
+
+                    <div class="current-lyrics-panel" aria-live="polite">
+                        <div class="current-lyrics-label">Current lyrics</div>
+                        <div id="currentLyricLine" class="current-lyrics-line">
+                            Play the original song to follow the synced lyrics.
+                        </div>
+                        <div id="nextLyricLine" class="current-lyrics-next"></div>
+                    </div>
+                </div>
+
+                <!-- CHANNEL STRIP 2: INSTRUMENTAL MIX CHANNEL -->
                 <div class="daw-channel-strip">
                     <div class="daw-strip-header">
                         <div class="daw-identity-block">
@@ -1111,7 +1197,7 @@ if ($row) {
                     </div>
                 </div>
 
-                <!-- CHANNEL STRIP 2: ACAPELLA VOCAL MIX CHANNEL -->
+                <!-- CHANNEL STRIP 3: ACAPELLA VOCAL MIX CHANNEL -->
                 <div class="daw-channel-strip">
                     <div class="daw-strip-header">
                         <div class="daw-identity-block">
@@ -1407,4 +1493,111 @@ function seek(e, id) {
         audio.currentTime = clickPos * audio.duration;
     }
 }
+
+const originalPlayer = document.getElementById('originalPlayer');
+const currentLyricLine = document.getElementById('currentLyricLine');
+const nextLyricLine = document.getElementById('nextLyricLine');
+const detailLyrics = <?= json_encode(
+    (string) ($row['lyrics'] ?? ''),
+    JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+) ?> || '';
+
+function parseTimedLyrics(lyrics) {
+    const parsedLines = [];
+    const squareTagPattern = /\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]/g;
+    const inlineTagPattern = /[<\(](\d{1,2}):(\d{2})(?:\.(\d{1,3})?)[>\)]/g;
+    const allowedSquarePrefix = /^(?:\s*\[\d{1,2}:\d{2}(?:\.\d{1,3})?\])+/;
+
+    lyrics.split(/\r?\n/).forEach(rawLine => {
+        const line = rawLine.trim();
+        if (!line) return;
+
+        const prefix = line.match(allowedSquarePrefix);
+        const times = [];
+        let text = line;
+
+        if (prefix) {
+            [...prefix[0].matchAll(squareTagPattern)].forEach(match => {
+                times.push(parseInt(match[1], 10) * 60 + parseInt(match[2], 10)
+                    + (match[3] ? parseFloat('0.' + match[3]) : 0));
+            });
+            text = line.slice(prefix[0].length);
+        } else {
+            const inlineMatch = line.match(/[<\[(](\d{1,2}):(\d{2})(?:\.(\d{1,3}))?[\]>\)]/);
+            if (inlineMatch) {
+                times.push(parseInt(inlineMatch[1], 10) * 60 + parseInt(inlineMatch[2], 10)
+                    + (inlineMatch[3] ? parseFloat('0.' + inlineMatch[3]) : 0));
+            }
+        }
+
+        text = text.replace(squareTagPattern, '').replace(inlineTagPattern, '').trim();
+        if (!text || !times.length) return;
+        times.forEach(time => parsedLines.push({time, text}));
+    });
+
+    return parsedLines.sort((a, b) => a.time - b.time);
+}
+
+const timedLyrics = parseTimedLyrics(detailLyrics);
+let displayedLyricIndex = null;
+
+function updateCurrentLyrics() {
+    if (!currentLyricLine || !nextLyricLine) {
+        return;
+    }
+    if (!originalPlayer) {
+        currentLyricLine.textContent = detailLyrics.trim()
+            ? 'Original audio is unavailable for lyric playback.'
+            : 'No lyrics are available for this song.';
+        nextLyricLine.textContent = '';
+        return;
+    }
+
+    let activeIndex = -1;
+    if (!timedLyrics.length) {
+        activeIndex = -2;
+    } else if (originalPlayer.paused && originalPlayer.currentTime === 0) {
+        activeIndex = -1;
+    } else {
+        for (let i = 0; i < timedLyrics.length; i++) {
+            if (timedLyrics[i].time <= originalPlayer.currentTime) {
+                activeIndex = i;
+            } else {
+                break;
+            }
+        }
+    }
+
+    if (activeIndex === displayedLyricIndex) {
+        return;
+    }
+    displayedLyricIndex = activeIndex;
+
+    if (activeIndex === -2) {
+        currentLyricLine.textContent = detailLyrics.trim()
+            ? 'Synced timestamps are not available for this song.'
+            : 'No lyrics are available for this song.';
+        nextLyricLine.textContent = '';
+        return;
+    }
+    if (activeIndex === -1) {
+        currentLyricLine.textContent = 'Play the original song to follow the synced lyrics.';
+        nextLyricLine.textContent = timedLyrics[0]
+            ? 'First line: ' + timedLyrics[0].text
+            : '';
+        return;
+    }
+
+    currentLyricLine.textContent = timedLyrics[activeIndex].text;
+    nextLyricLine.textContent = timedLyrics[activeIndex + 1]
+        ? 'Next: ' + timedLyrics[activeIndex + 1].text
+        : '';
+}
+
+if (originalPlayer) {
+    ['timeupdate', 'seeked', 'play', 'pause', 'ended'].forEach(eventName => {
+        originalPlayer.addEventListener(eventName, updateCurrentLyrics);
+    });
+}
+updateCurrentLyrics();
 </script>

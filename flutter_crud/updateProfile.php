@@ -12,13 +12,8 @@ require 'vendor/autoload.php';
 use Cloudinary\Cloudinary;
 
 // 1. Cloudinary Configuration 
-$cloudinary = new Cloudinary([
-    'cloud' => [
-        'cloud_name' => 'do3hihcwa',
-        'api_key' => '684953537186227',
-        'api_secret' => 'KlMn8Q-QtRfVcVTXBomtZC2U1Og'
-    ]
-]);
+require_once __DIR__ . '/includes/cloudinary_uploader.php';
+$cloudinary = singitCloudinaryClient();
 
 $response = array("success" => false, "error" => "");
 

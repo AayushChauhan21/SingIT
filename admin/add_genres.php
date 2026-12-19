@@ -10,13 +10,6 @@ $name = "";
 
 // use Cloudinary\Cloudinary;
 
-// $cloudinary = new Cloudinary([
-//     'cloud' => [
-//         'cloud_name' => 'do3hihcwa',
-//         'api_key' => '684953537186227',
-//         'api_secret' => 'KlMn8Q-QtRfVcVTXBomtZC2U1Og'
-//     ]
-// ]);
 
 // $nameError = $photoError = "";
 // $name = "";

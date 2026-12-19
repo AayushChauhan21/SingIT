@@ -449,7 +449,7 @@ function normalizedSong($item, $source)
     }
     $cover = imageUrl($item);
     if ($source === 'itunes' && $cover !== '') {
-        $cover = preg_replace('/\d+x\d+bb/', '600x600bb', $cover);
+        $cover = preg_replace('/\d+x\d+bb/', '1000x1000bb', $cover);
     }
     $releaseDate = $item['releaseDate'] ?? $item['release_date'] ?? $item['releasedate']
         ?? $item['first-release-date'] ?? $item['year'] ?? '';
@@ -882,6 +882,215 @@ function addCoverCandidate(&$song, $url, $source, $label = '')
     ];
 }
 
+function addPosterCandidate(&$song, $url, $source, $label = '')
+{
+    if (!validHttpUrl($url)) {
+        return;
+    }
+    foreach ($song['poster_candidates'] as $existing) {
+        if ($existing['url'] === $url) {
+            return;
+        }
+    }
+    $song['poster_candidates'][] = [
+        'url' => $url,
+        'source' => $source,
+        'label' => $label !== '' ? $label : $source,
+    ];
+}
+
+function addCanvasCandidate(&$song, $url, $thumbnail, $title, $source)
+{
+    if (!validHttpUrl($url)) {
+        return;
+    }
+    foreach ($song['canvas_candidates'] as $existing) {
+        if ($existing['url'] === $url) {
+            return;
+        }
+    }
+    $song['canvas_candidates'][] = [
+        'url' => $url,
+        'thumbnail' => validHttpUrl($thumbnail) ? $thumbnail : '',
+        'title' => decodeText($title) ?: 'Canvas video',
+        'source' => $source,
+    ];
+}
+
+function addSingerHints(&$song, $items)
+{
+    foreach ($items as $item) {
+        if (!is_array($item)) {
+            continue;
+        }
+        $artistCollection = $item['artists'] ?? [];
+        $artists = is_array($artistCollection) && isset($artistCollection['primary'])
+            ? $artistCollection['primary']
+            : ($artistCollection ?: ($item['primaryArtists'] ?? []));
+        if (is_array($artists) && isset($artists['name'])) {
+            $artists = [$artists];
+        }
+        if (!is_array($artists)) {
+            continue;
+        }
+        foreach ($artists as $artist) {
+            if (!is_array($artist)) {
+                continue;
+            }
+            $name = decodeText($artist['name'] ?? '');
+            $photo = imageUrl($artist);
+            if ($name === '' || !validHttpUrl($photo)) {
+                continue;
+            }
+            $photo = preg_replace('/\b\d{2,4}x\d{2,4}\b/', '500x500', $photo);
+            if (!isset($song['singer_hints'][$name])) {
+                $song['singer_hints'][$name] = $photo;
+            }
+        }
+    }
+}
+
+function normalizedArtistName($name)
+{
+    $name = is_string($name) ? $name : '';
+    $name = function_exists('mb_strtolower') ? mb_strtolower($name, 'UTF-8') : strtolower($name);
+    $normalized = preg_replace('/[^\p{L}\p{N}\s]+/u', '', $name);
+    $normalized = trim(preg_replace('/\s+/u', ' ', is_string($normalized) ? $normalized : $name));
+    $normalized = preg_replace('/(^|\s)(\p{L})\s+(?=\p{L}(?![\p{L}\p{N}]))/u', '$1$2', $normalized);
+    return is_string($normalized) ? $normalized : '';
+}
+
+function cleanBiography($text, $maxLength = 500)
+{
+    $text = html_entity_decode(strip_tags((string) $text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    $text = trim(preg_replace('/\s+/u', ' ', $text));
+    if (function_exists('mb_substr')) {
+        return mb_substr($text, 0, $maxLength, 'UTF-8');
+    }
+    return substr($text, 0, $maxLength);
+}
+
+function addArtistPhotoCandidate(&$candidates, $url, $source)
+{
+    global $config;
+    if (!validHttpUrl($url)) {
+        return;
+    }
+    $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+    if (!hostMatchesAny($host, $config['download_hosts'] ?? [])) {
+        return;
+    }
+    foreach ($candidates as $candidate) {
+        if ($candidate['url'] === $url) {
+            return;
+        }
+    }
+    $candidates[] = ['url' => $url, 'source' => $source];
+}
+
+function artistLookupAction($input)
+{
+    global $config;
+    $names = $input['names'] ?? [];
+    if (!is_array($names)) {
+        throw new InvalidArgumentException('Singer names must be provided as a list.');
+    }
+    $names = array_slice(array_values(array_unique(array_filter(array_map(function ($name) {
+        return is_string($name) ? decodeText($name) : '';
+    }, $names)))), 0, 5);
+    $hints = is_array($input['hints'] ?? null) ? $input['hints'] : [];
+    $artists = [];
+
+    foreach ($names as $name) {
+        if ($name === '') {
+            continue;
+        }
+        $photos = [];
+        $hintPhoto = '';
+        foreach ($hints as $hintName => $hintValue) {
+            if (normalizedArtistName((string) $hintName) !== normalizedArtistName($name)) {
+                continue;
+            }
+            if (is_string($hintValue)) {
+                $hintPhoto = $hintValue;
+            } elseif (is_array($hintValue)) {
+                $hintPhoto = imageUrl($hintValue);
+            }
+            break;
+        }
+        if ($hintPhoto !== '') {
+            $hintPhoto = preg_replace('/\b\d{2,4}x\d{2,4}\b/', '500x500', $hintPhoto);
+            addArtistPhotoCandidate($photos, $hintPhoto, 'JioSaavn');
+        }
+
+        $deezer = requestJson('deezer', 'artist_search', ['q' => $name], [], true);
+        $deezerArtist = is_array($deezer['data'][0] ?? null) ? $deezer['data'][0] : [];
+        addArtistPhotoCandidate(
+            $photos,
+            $deezerArtist['picture_xl'] ?? $deezerArtist['picture_big'] ?? '',
+            'Deezer'
+        );
+
+        $audioDb = requestJson('theaudiodb', 'artist', ['s' => $name], [], true);
+        $audioDbArtist = is_array($audioDb['artists'][0] ?? null) ? $audioDb['artists'][0] : [];
+        addArtistPhotoCandidate($photos, $audioDbArtist['strArtistThumb'] ?? '', 'TheAudioDB');
+        addArtistPhotoCandidate($photos, $audioDbArtist['strArtistCutout'] ?? '', 'TheAudioDB');
+
+        $wikiSearchQuery = [
+            'action' => 'query',
+            'list' => 'search',
+            'srsearch' => $name . ' singer',
+            'srlimit' => 1,
+            'format' => 'json',
+        ];
+        $wikiSearch = requestJson('wikipedia', 'search', $wikiSearchQuery, [], true);
+        $wikiTitle = $wikiSearch['query']['search'][0]['title'] ?? '';
+        if (!is_string($wikiTitle) || $wikiTitle === '') {
+            $wikiSearchQuery['srsearch'] = $name;
+            $wikiSearch = requestJson('wikipedia', 'search', $wikiSearchQuery, [], true);
+            $wikiTitle = $wikiSearch['query']['search'][0]['title'] ?? '';
+        }
+        $wikiSummary = is_string($wikiTitle) && $wikiTitle !== ''
+            ? requestJson('wikipedia', 'summary', ['title' => $wikiTitle], [], true)
+            : null;
+        $wikiImage = $wikiSummary['originalimage']['source']
+            ?? $wikiSummary['thumbnail']['source']
+            ?? '';
+        addArtistPhotoCandidate($photos, $wikiImage, 'Wikipedia');
+
+        $bio = cleanBiography($audioDbArtist['strBiographyEN'] ?? '');
+        if ($bio === '') {
+            $bio = cleanBiography($wikiSummary['extract'] ?? '');
+        }
+        $artists[] = [
+            'name' => $name,
+            'bio' => $bio,
+            'photo_candidates' => $photos,
+        ];
+    }
+
+    return ['artists' => $artists];
+}
+
+function addWikipediaPosterCandidate(&$song)
+{
+    $album = trim((string) ($song['album'] ?? ''));
+    if ($album === '' || !empty($song['poster_candidates'])) {
+        return;
+    }
+    $summary = requestJson('wikipedia', 'summary', ['title' => $album], [], true);
+    if (!is_array($summary) || !isset($summary['originalimage'])) {
+        $summary = requestJson('wikipedia', 'summary', ['title' => $album . ' film'], [], true);
+    }
+    $image = $summary['originalimage'] ?? [];
+    if (is_array($image)
+        && is_numeric($image['width'] ?? null)
+        && is_numeric($image['height'] ?? null)
+        && (int) $image['width'] > (int) $image['height']) {
+        addPosterCandidate($song, $image['source'] ?? '', 'wikipedia', 'Wikipedia');
+    }
+}
+
 function fillSongField(&$song, $field, $value, $provider)
 {
     global $providerSources;
@@ -1076,6 +1285,10 @@ function detailAction($input)
         'duration_sec' => null,
         'cover_url' => '',
         'cover_candidates' => [],
+        'poster_candidates' => [],
+        'canvas_candidates' => [],
+        'singer_hints' => [],
+        'canvas_url' => '',
         'audio_url' => '',
         'audio_license' => [],
         'preview_url' => '',
@@ -1134,9 +1347,10 @@ function detailAction($input)
             $saavnSearch = requestJson('jiosaavn', 'search', [
                 'query' => trim(stripAllBrackets($title) . ' ' . $artist),
                 'page' => 0,
-                'limit' => 5,
+                'limit' => 8,
             ]);
-            $saavnSearchItem = resultItems($saavnSearch)[0] ?? null;
+            $saavnSearchItems = resultItems($saavnSearch);
+            $saavnSearchItem = $saavnSearchItems[0] ?? null;
             $saavnItem = $saavnSearchItem;
             if (is_array($saavnSearchItem) && !empty($saavnSearchItem['id'])) {
                 $saavnId = (string) $saavnSearchItem['id'];
@@ -1144,6 +1358,32 @@ function detailAction($input)
                     $saavnItem = jiosaavnDetail($saavnId) ?: $saavnSearchItem;
                 }
             }
+        }
+    }
+
+    $saavnSearchItems = $saavnSearchItems ?? [];
+    if (!$saavnSearchItems && $title !== '') {
+        $saavnSearch = requestJson('jiosaavn', 'search', [
+            'query' => trim(stripAllBrackets($title) . ' ' . $artist),
+            'page' => 0,
+            'limit' => 8,
+        ], [], true);
+        $saavnSearchItems = resultItems($saavnSearch);
+    }
+
+    $singerHintItems = array_slice($saavnSearchItems, 0, 3);
+    if (is_array($saavnItem)) {
+        array_unshift($singerHintItems, $saavnItem);
+    }
+    if ($source === 'jiosaavn') {
+        array_unshift($singerHintItems, $selected);
+    }
+    addSingerHints($song, $singerHintItems);
+
+    foreach (array_slice($saavnSearchItems, 0, 3) as $saavnCandidate) {
+        if (is_array($saavnCandidate)) {
+            $candidateCover = normalizedSong($saavnCandidate, 'jiosaavn')['thumbnail'] ?? '';
+            addCoverCandidate($song, $candidateCover, 'jiosaavn', 'JioSaavn');
         }
     }
 
@@ -1191,49 +1431,179 @@ function detailAction($input)
         }
     }
 
-    // STEP 3: iTunes — fast official call for missing genre/year/cover OR extra thumbnail choice
-    if (anyFieldMissing($song, ['title', 'singers', 'album', 'duration_sec', 'cover_url', 'genre', 'release_year'])
-        || (fieldIsMissing($song, 'audio_url') && fieldIsMissing($song, 'preview_url'))
-        || count($song['cover_candidates']) < 2) {
-        if ($source !== 'itunes' && trim($title . ' ' . $artist) !== '') {
-            $itunesPayload = requestJson('itunes', 'search', [
-                'term' => trim(stripAllBrackets($title) . ' ' . $artist),
-                'media' => 'music',
-                'limit' => 5,
-            ], [], true);
-            $itunesResults = is_array($itunesPayload['results'] ?? null) ? $itunesPayload['results'] : [];
-            if (!empty($itunesResults[0]) && is_array($itunesResults[0])) {
-                fillNormalizedSong($song, $itunesResults[0], 'itunes');
-            }
-            // Add up to 1 distinct alternate iTunes artwork if available
-            foreach (array_slice($itunesResults, 1, 2) as $altItunes) {
-                if (is_array($altItunes)) {
-                    $altArt = normalizedSong($altItunes, 'itunes')['thumbnail'] ?? '';
-                    if ($altArt !== '') {
-                        addCoverCandidate($song, $altArt, 'itunes', 'iTunes (Alt)');
-                    }
-                }
+    // STEP 3: iTunes music search — collect high-resolution square covers from the top matches.
+    $cleanTitle = stripAllBrackets($title);
+    $itunesMusicResults = [];
+    if (trim($cleanTitle . ' ' . $artist) !== '') {
+        $itunesPayload = requestJson('itunes', 'search', [
+            'term' => trim($cleanTitle . ' ' . $artist),
+            'media' => 'music',
+            'country' => 'IN',
+            'limit' => 5,
+        ], [], true);
+        $itunesMusicResults = is_array($itunesPayload['results'] ?? null) ? $itunesPayload['results'] : [];
+        if (!empty($itunesMusicResults[0]) && is_array($itunesMusicResults[0])) {
+            fillNormalizedSong($song, $itunesMusicResults[0], 'itunes');
+        }
+        foreach (array_slice($itunesMusicResults, 0, 3) as $itunesItem) {
+            if (is_array($itunesItem)) {
+                $cover = normalizedSong($itunesItem, 'itunes')['thumbnail'] ?? '';
+                addCoverCandidate($song, $cover, 'itunes', 'iTunes');
             }
         }
     }
 
-    // STEP 4: TheAudioDB — only if genre, artist_bio, or fanart poster is still missing
-    if (anyFieldMissing($song, ['genre', 'artist_bio', 'fanart_url'])) {
-        foreach (array_slice($singersForLookup, 0, 2) as $candidateArtist) {
-            if ($candidateArtist === '') {
+    // STEP 4: TheAudioDB — artist art, album/track covers, genre, and release year.
+    foreach (array_slice($singersForLookup, 0, 2) as $candidateArtist) {
+        if ($candidateArtist === '') {
+            continue;
+        }
+        $artistInfo = requestJson('theaudiodb', 'artist', ['s' => $candidateArtist], [], true);
+        $artistRecord = $artistInfo['artists'][0] ?? null;
+        if (is_array($artistRecord)) {
+            fillSongField($song, 'genre', decodeText($artistRecord['strGenre'] ?? ''), 'theaudiodb');
+            fillSongField($song, 'artist_bio', decodeText($artistRecord['strBiographyEN'] ?? ''), 'theaudiodb');
+            foreach ([
+                'strArtistFanart',
+                'strArtistFanart2',
+                'strArtistFanart3',
+                'strArtistFanart4',
+                'strArtistWideThumb',
+            ] as $posterField) {
+                addPosterCandidate($song, $artistRecord[$posterField] ?? '', 'theaudiodb', 'TheAudioDB');
+            }
+            addCoverCandidate(
+                $song,
+                $artistRecord['strArtistThumb'] ?? '',
+                'theaudiodb',
+                'TheAudioDB Artist'
+            );
+        }
+    }
+
+    if ($artist !== '' && $song['album'] !== '') {
+        $albumPayload = requestJson('theaudiodb', 'album', [
+            's' => $artist,
+            'a' => $song['album'],
+        ], [], true);
+        foreach (($albumPayload['album'] ?? []) as $albumRecord) {
+            if (!is_array($albumRecord)) {
                 continue;
             }
-            $artistInfo = requestJson('theaudiodb', 'artist', ['s' => $candidateArtist], [], true);
-            $artistRecord = $artistInfo['artists'][0] ?? null;
-            if (is_array($artistRecord)) {
-                fillSongField($song, 'genre', decodeText($artistRecord['strGenre'] ?? ''), 'theaudiodb');
-                fillSongField($song, 'artist_bio', decodeText($artistRecord['strBiographyEN'] ?? ''), 'theaudiodb');
-                fillSongField($song, 'fanart_url', $artistRecord['strArtistFanart'] ?? '', 'theaudiodb');
-                if (!empty($artistRecord['strArtistThumb'])) {
-                    addCoverCandidate($song, $artistRecord['strArtistThumb'], 'theaudiodb', 'TheAudioDB (Artist)');
-                }
-                break;
+            $albumCover = $albumRecord['strAlbumThumb'] ?? '';
+            addCoverCandidate($song, $albumCover, 'theaudiodb', 'TheAudioDB Album');
+            foreach ([
+                'strArtistFanart',
+                'strArtistFanart2',
+                'strArtistFanart3',
+                'strArtistFanart4',
+                'strArtistWideThumb',
+            ] as $posterField) {
+                addPosterCandidate($song, $albumRecord[$posterField] ?? '', 'theaudiodb', 'TheAudioDB Album');
             }
+            fillSongField($song, 'genre', decodeText($albumRecord['strGenre'] ?? ''), 'theaudiodb');
+            fillSongField(
+                $song,
+                'release_year',
+                yearFromDate((string) ($albumRecord['intYearReleased'] ?? '')),
+                'theaudiodb'
+            );
+            break;
+        }
+    }
+    if ($artist !== '' && $cleanTitle !== '') {
+        $trackPayload = requestJson('theaudiodb', 'track', [
+            's' => $artist,
+            't' => $cleanTitle,
+        ], [], true);
+        foreach (($trackPayload['track'] ?? []) as $trackRecord) {
+            if (!is_array($trackRecord)) {
+                continue;
+            }
+            addCoverCandidate(
+                $song,
+                $trackRecord['strTrackThumb'] ?? '',
+                'theaudiodb',
+                'TheAudioDB Track'
+            );
+            foreach ([
+                'strArtistFanart',
+                'strArtistFanart2',
+                'strArtistFanart3',
+                'strArtistFanart4',
+                'strArtistWideThumb',
+            ] as $posterField) {
+                addPosterCandidate($song, $trackRecord[$posterField] ?? '', 'theaudiodb', 'TheAudioDB Track');
+            }
+            fillSongField($song, 'genre', decodeText($trackRecord['strGenre'] ?? ''), 'theaudiodb');
+            fillSongField(
+                $song,
+                'release_year',
+                yearFromDate((string) ($trackRecord['intYearReleased'] ?? '')),
+                'theaudiodb'
+            );
+            break;
+        }
+    }
+
+    // STEP 5: Music videos provide landscape posters and optional looping preview clips.
+    if (trim($cleanTitle . ' ' . $artist) !== '') {
+        $itunesVideoPayload = requestJson('itunes', 'search', [
+            'term' => trim($cleanTitle . ' ' . $artist),
+            'media' => 'music',
+            'entity' => 'musicVideo',
+            'country' => 'IN',
+            'limit' => 3,
+        ], [], true);
+        foreach (($itunesVideoPayload['results'] ?? []) as $videoItem) {
+            if (!is_array($videoItem)) {
+                continue;
+            }
+            $poster = (string) ($videoItem['artworkUrl100'] ?? $videoItem['artworkUrl60'] ?? '');
+            if ($poster !== '') {
+                $poster = preg_replace('/\d+x\d+bb/', '1000x1000bb', $poster);
+                addPosterCandidate($song, $poster, 'itunes', 'iTunes Music Video');
+            }
+            $videoUrl = $videoItem['previewUrl'] ?? '';
+            if (validHttpUrl($videoUrl)) {
+                $canvasThumb = $poster !== ''
+                    ? $poster
+                    : ($videoItem['artworkUrl100'] ?? '');
+                addCanvasCandidate(
+                    $song,
+                    $videoUrl,
+                    $canvasThumb,
+                    $videoItem['trackName'] ?? $videoItem['collectionName'] ?? $title,
+                    'itunes'
+                );
+            }
+        }
+    }
+
+    // STEP 6: Piped's zero-key video search supplies YouTube landscape stills.
+    if ($cleanTitle !== '') {
+        $pipedVideoPayload = requestJson('piped', 'search', [
+            'q' => trim($cleanTitle . ' ' . $artist . ' official video'),
+            'filter' => 'videos',
+        ], [], true);
+        foreach (array_slice(resultItems($pipedVideoPayload), 0, 3) as $videoResult) {
+            if (!is_array($videoResult)) {
+                continue;
+            }
+            $videoId = (string) ($videoResult['videoId'] ?? $videoResult['id'] ?? '');
+            $resultUrl = (string) ($videoResult['url'] ?? '');
+            if ($videoId === '' && preg_match('/[?&]v=([A-Za-z0-9_-]{6,})/', $resultUrl, $match)) {
+                $videoId = $match[1];
+            }
+            if (!preg_match('/^[A-Za-z0-9_-]{6,}$/', $videoId)) {
+                continue;
+            }
+            addPosterCandidate(
+                $song,
+                'https://i.ytimg.com/vi/' . rawurlencode($videoId) . '/maxresdefault.jpg',
+                'piped',
+                'YouTube Official Video'
+            );
         }
     }
 
@@ -1252,25 +1622,58 @@ function detailAction($input)
         }
     }
 
-    // STEP 6: Deezer — if core metadata/preview missing OR we want an HD 1000x1000 cover choice
-    if (anyFieldMissing($song, ['title', 'singers', 'album', 'duration_sec', 'cover_url'])
-        || (fieldIsMissing($song, 'audio_url') && fieldIsMissing($song, 'preview_url'))
-        || count($song['cover_candidates']) < 3) {
-        if ($source !== 'deezer' && trim($title . ' ' . $artist) !== '') {
-            $deezerPayload = requestJson('deezer', 'search', [
-                'q' => trim(stripAllBrackets($title) . ' ' . $artist),
-            ], [], true);
-            $deezer = $deezerPayload['data'][0] ?? null;
-            if (is_array($deezer)) {
-                fillNormalizedSong($song, $deezer, 'deezer');
+    // STEP 7: Deezer search and album detail add more HD covers and reliable album metadata.
+    if (trim($cleanTitle . ' ' . $artist) !== '') {
+        $deezerPayload = requestJson('deezer', 'search', [
+            'q' => trim($cleanTitle . ' ' . $artist),
+        ], [], true);
+        $deezerItems = is_array($deezerPayload['data'] ?? null) ? $deezerPayload['data'] : [];
+        $deezer = $deezerItems[0] ?? null;
+        foreach (array_slice($deezerItems, 0, 3) as $deezerItem) {
+            if (is_array($deezerItem)) {
+                $album = is_array($deezerItem['album'] ?? null) ? $deezerItem['album'] : [];
+                addCoverCandidate(
+                    $song,
+                    $album['cover_xl'] ?? $album['cover_big'] ?? $album['cover_medium'] ?? '',
+                    'deezer',
+                    'Deezer'
+                );
+            }
+        }
+        if (is_array($deezer)) {
+            fillNormalizedSong($song, $deezer, 'deezer');
+            $album = is_array($deezer['album'] ?? null) ? $deezer['album'] : [];
+            $albumId = (string) ($album['id'] ?? '');
+            if ($albumId !== '') {
+                $deezerAlbum = requestJson('deezer', 'album', ['id' => $albumId], [], true);
+                if (is_array($deezerAlbum)) {
+                    $albumHdCover = $deezerAlbum['cover_xl'] ?? $deezerAlbum['cover_big'] ?? '';
+                    addCoverCandidate(
+                        $song,
+                        $albumHdCover,
+                        'deezer',
+                        'Deezer HD Album'
+                    );
+                    fillSongField($song, 'cover_url', $albumHdCover, 'deezer');
+                    $genres = is_array($deezerAlbum['genres']['data'] ?? null)
+                        ? $deezerAlbum['genres']['data']
+                        : [];
+                    fillSongField($song, 'genre', decodeText($genres[0]['name'] ?? ''), 'deezer');
+                    fillSongField(
+                        $song,
+                        'release_year',
+                        yearFromDate((string) ($deezerAlbum['release_date'] ?? '')),
+                        'deezer'
+                    );
+                }
             }
         }
     }
 
-    // STEP 7: MusicBrainz — only if language or release year is STILL missing
-    if (anyFieldMissing($song, ['language', 'release_year']) && ($title !== '' || $artist !== '')) {
+    // STEP 8: MusicBrainz plus Cover Art Archive for release artwork.
+    if ($title !== '' || $artist !== '') {
         $queryParts = [];
-        $cleanForMb = stripAllBrackets($title);
+        $cleanForMb = $cleanTitle;
         if ($cleanForMb !== '') {
             $queryParts[] = 'recording:"' . addcslashes($cleanForMb, '"\\') . '"';
         }
@@ -1281,10 +1684,51 @@ function detailAction($input)
             'query' => implode(' AND ', $queryParts),
             'fmt' => 'json',
             'limit' => 5,
+            'inc' => 'releases',
         ], [], true);
         $recording = $musicBrainz['recordings'][0] ?? null;
         if (is_array($recording)) {
             fillMusicBrainzSong($song, $recording);
+            $releases = is_array($recording['releases'] ?? null) ? $recording['releases'] : [];
+            $release = is_array($releases[0] ?? null) ? $releases[0] : [];
+            $releaseGroupId = (string) ($release['release-group']['id'] ?? '');
+            $releaseId = (string) ($release['id'] ?? '');
+            $artworkPayload = null;
+            if ($releaseGroupId !== '') {
+                $artworkPayload = requestJson(
+                    'coverartarchive',
+                    'release_group',
+                    ['id' => $releaseGroupId],
+                    [],
+                    true
+                );
+            }
+            if (empty($artworkPayload['images']) && $releaseId !== '') {
+                $artworkPayload = requestJson(
+                    'coverartarchive',
+                    'release',
+                    ['id' => $releaseId],
+                    [],
+                    true
+                );
+            }
+            $artworkCount = 0;
+            foreach (($artworkPayload['images'] ?? []) as $artwork) {
+                if (!is_array($artwork)
+                    || (!(bool) ($artwork['front'] ?? false) && !(bool) ($artwork['approved'] ?? false))) {
+                    continue;
+                }
+                $thumbnails = is_array($artwork['thumbnails'] ?? null) ? $artwork['thumbnails'] : [];
+                $artworkUrl = $thumbnails['1200'] ?? $thumbnails['large'] ?? $artwork['image'] ?? '';
+                if (!validHttpUrl($artworkUrl)) {
+                    continue;
+                }
+                addCoverCandidate($song, $artworkUrl, 'coverartarchive', 'Cover Art Archive');
+                $artworkCount++;
+                if ($artworkCount >= 3) {
+                    break;
+                }
+            }
         }
     }
 
@@ -1391,6 +1835,14 @@ function detailAction($input)
             $description = $geniusResult['description']['plain'] ?? $geniusResult['description_preview'] ?? '';
             fillSongField($song, 'song_facts', is_string($description) ? $description : '', 'genius');
         }
+    }
+
+    addWikipediaPosterCandidate($song);
+    if (empty($song['fanart_url']) && !empty($song['poster_candidates'][0]['url'])) {
+        $song['fanart_url'] = $song['poster_candidates'][0]['url'];
+    }
+    if (empty($song['canvas_url']) && !empty($song['canvas_candidates'][0]['url'])) {
+        $song['canvas_url'] = $song['canvas_candidates'][0]['url'];
     }
 
     $song['metadata_source'] = $song['field_sources']['title'] ?? $source;
@@ -1515,6 +1967,10 @@ try {
     if (($input['action'] ?? '') === 'details') {
         $result = detailAction($input);
         respond(200, ['success' => true] + $result);
+    }
+
+    if (($input['action'] ?? '') === 'artist_lookup') {
+        respond(200, ['success' => true] + artistLookupAction($input));
     }
 
     respond(400, ['success' => false, 'error' => 'Unknown action.']);

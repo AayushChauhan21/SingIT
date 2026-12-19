@@ -4,13 +4,8 @@ require 'vendor/autoload.php'; // Cloudinary SDK
 use Cloudinary\Cloudinary;
 
 // Cloudinary config
-$cloudinary = new Cloudinary([
-    'cloud' => [
-        'cloud_name' => 'do3hihcwa',
-        'api_key' => '684953537186227',
-        'api_secret' => 'KlMn8Q-QtRfVcVTXBomtZC2U1Og'
-    ]
-]);
+require_once __DIR__ . '/../flutter_crud/includes/cloudinary_uploader.php';
+$cloudinary = singitCloudinaryClient();
 
 // Database connection
 $conn = new mysqli("localhost", "root", "", "singit");

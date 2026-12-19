@@ -17,13 +17,8 @@ $baseUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "
 $baseUrl .= "://" . $_SERVER['HTTP_HOST'] . "/SingIT/admin/";
 
 // Cloudinary Configuration 
-$cloudinary = new Cloudinary([
-    'cloud' => [
-        'cloud_name' => 'do3hihcwa',
-        'api_key' => '684953537186227',
-        'api_secret' => 'KlMn8Q-QtRfVcVTXBomtZC2U1Og'
-    ]
-]);
+require_once __DIR__ . '/includes/cloudinary_uploader.php';
+$cloudinary = singitCloudinaryClient();
 
 // 🔧 Utility Function: Cloudinary URL માંથી Public ID કાઢવા માટે (Delete કરવા માટે જરૂરી)
 function getPublicIdFromUrl($url)

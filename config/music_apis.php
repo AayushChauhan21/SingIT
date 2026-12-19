@@ -17,6 +17,10 @@ return [
             'Accept' => 'application/json',
             'User-Agent' => 'SingIT/1.0',
         ],
+        'wikipedia' => [
+            'Accept' => 'application/json',
+            'User-Agent' => 'SingIT/1.0 (Local Music Admin)',
+        ],
     ],
     'api_keys' => [
         'DISCOGS_TOKEN' => '',
@@ -30,8 +34,18 @@ return [
         'mzstatic.com',
         'deezer.com',
         'cdns-images.dzcdn.net',
+        'e-cdns-images.dzcdn.net',
+        'cdn-images.dzcdn.net',
+        'api.deezer.com',
+        'upload.wikimedia.org',
         'images.genius.com',
         'theaudiodb.com',
+        'coverartarchive.org',
+        'archive.org',
+        'i.ytimg.com',
+        'img.youtube.com',
+        'video-ssl.itunes.apple.com',
+        'mvod.itunes.apple.com',
         'jamendo.com',
         'audius.co',
         'googlevideo.com',
@@ -85,6 +99,15 @@ return [
             'base_url' => 'https://api.deezer.com',
             'endpoints' => [
                 'search' => '/search',
+                'artist_search' => '/search/artist',
+                'album' => '/album/{id}',
+            ],
+        ],
+        'wikipedia' => [
+            'base_url' => 'https://en.wikipedia.org',
+            'endpoints' => [
+                'summary' => '/api/rest_v1/page/summary/{title}',
+                'search' => '/w/api.php',
             ],
         ],
         'lrclib' => [
@@ -110,6 +133,15 @@ return [
             'base_url' => 'https://www.theaudiodb.com/api/v1/json/123',
             'endpoints' => [
                 'artist' => '/search.php',
+                'album' => '/searchalbum.php',
+                'track' => '/searchtrack.php',
+            ],
+        ],
+        'coverartarchive' => [
+            'base_url' => 'https://coverartarchive.org',
+            'endpoints' => [
+                'release_group' => '/release-group/{id}',
+                'release' => '/release/{id}',
             ],
         ],
         'genius' => [

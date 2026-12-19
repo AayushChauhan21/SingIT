@@ -32,18 +32,17 @@ if ($sid) {
 
         if ($success && $rows_deleted > 0) {
             try {
-                $cloudinary = new Cloudinary([
-                    'cloud' => [
-                        'cloud_name' => 'do3hihcwa',
-                        'api_key' => '684953537186227',
-                        'api_secret' => 'KlMn8Q-QtRfVcVTXBomtZC2U1Og'
-                    ]
-                ]);
+                require_once __DIR__ . '/includes/cloudinary_uploader.php';
+$cloudinary = singitCloudinaryClient();
 
                 $deleteFromCloudinary = function ($url, $resourceType = 'image') use ($cloudinary) {
                     if (!empty($url)) {
-                        $parsedUrl = parse_url($url, PHP_URL_PATH);
-                        if (strpos($parsedUrl, 'upload/') !== false) {
+                        $urlParts = parse_url($url);
+                        $cloudinaryPath = is_array($urlParts) ? ($urlParts['path'] ?? '') : '';
+                        $urlHost = is_array($urlParts) ? strtolower($urlParts['host'] ?? '') : '';
+                        if ($urlHost === 'res.cloudinary.com'
+                            && strpos($cloudinaryPath, '/do3hihcwa/upload/') === 0) {
+                            $parsedUrl = $cloudinaryPath;
                             $parts = explode('upload/', $parsedUrl);
                             $filePart = preg_replace('/^v\d+\//', '', $parts[1] ?? '');
                             $publicId = pathinfo($filePart, PATHINFO_DIRNAME) . '/' . pathinfo($filePart, PATHINFO_FILENAME);

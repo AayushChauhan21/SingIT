@@ -11,6 +11,19 @@ if (!isset($_GET['sid']) || empty($_GET['sid'])) {
 // Use prepared statements in a real app!
 $sid = $con->real_escape_string($_GET['sid']);
 
+$canvasColumn = null;
+$canvasColumns = $con->query('SHOW COLUMNS FROM song');
+if ($canvasColumns) {
+    while ($column = $canvasColumns->fetch_assoc()) {
+        if (in_array($column['Field'], ['canvas_video', 'canvas_url', 'canvas'], true)) {
+            $canvasColumn = $column['Field'];
+            break;
+        }
+    }
+    $canvasColumns->free();
+}
+$canvasSelect = $canvasColumn === null ? '' : ', s.`' . $canvasColumn . '` AS canvas_video';
+
 // --- 1. Get Main Song Details (and Languages using GROUP_CONCAT) ---
 $songResult = $con->query("
     SELECT 
@@ -25,6 +38,7 @@ $songResult = $con->query("
         s.lyrics,
         s.album,
         GROUP_CONCAT(DISTINCT l.name SEPARATOR ', ') AS language_names
+        $canvasSelect
     FROM 
         song AS s
     LEFT JOIN 
@@ -82,6 +96,7 @@ $output = [
     'instrumental' => publicMediaUrl($songDetails['instrumental']),
     'vocal' => publicMediaUrl($songDetails['vocal']),
     'original' => publicMediaUrl($songDetails['original']),
+    'canvas_video' => publicMediaUrl($songDetails['canvas_video'] ?? ''),
     'lyrics' => $songDetails['lyrics'],
     'plain_lyrics' => null,
     'release_year' => null,

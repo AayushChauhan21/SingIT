@@ -210,6 +210,156 @@ if ($response !== FALSE) {
     text-overflow: ellipsis;
 }
 
+.poster-candidates-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 0.65rem;
+    margin-top: 0.5rem;
+}
+
+.poster-candidate-card {
+    position: relative;
+    overflow: hidden;
+    padding: 0;
+    aspect-ratio: 16 / 9;
+    border: 2px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.02);
+    cursor: pointer;
+    transition: var(--transition-music);
+}
+
+.poster-candidate-card:hover {
+    border-color: rgba(170, 98, 199, 0.65);
+    transform: translateY(-2px);
+}
+
+.poster-candidate-card.active {
+    border-color: var(--accent-neon);
+    box-shadow: 0 0 0 2px rgba(170, 98, 199, 0.35);
+}
+
+.poster-candidate-card img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.poster-candidate-badge {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    overflow: hidden;
+    padding: 2px 5px;
+    background: rgba(11, 15, 25, 0.82);
+    color: #f8fafc;
+    font-size: 0.65rem;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.canvas-preview-frame {
+    position: relative;
+    overflow: hidden;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    background: rgba(0, 0, 0, 0.45);
+}
+
+.canvas-preview-frame video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.missing-singers-panel {
+    border: 1px solid rgba(170, 98, 199, 0.3);
+    border-radius: 14px;
+    background: rgba(19, 26, 38, 0.92);
+    padding: 1rem;
+}
+
+.missing-singer-card {
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    padding: 0.85rem;
+    background: rgba(255, 255, 255, 0.025);
+}
+
+.missing-taxonomy-card {
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    padding: 0.85rem;
+    background: rgba(255, 255, 255, 0.025);
+}
+
+.missing-singer-photo-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.missing-singer-photo-option {
+    position: relative;
+    width: 76px;
+    height: 76px;
+    overflow: hidden;
+    border: 2px solid transparent;
+    border-radius: 9px;
+    padding: 0;
+    background: #101520;
+}
+
+.missing-singer-photo-option.active {
+    border-color: var(--accent-neon);
+}
+
+.missing-singer-photo-option img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.missing-singer-photo-option span {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    overflow: hidden;
+    padding: 2px;
+    background: rgba(11, 15, 25, 0.85);
+    color: #fff;
+    font-size: 0.55rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.missing-singer-success {
+    color: #79e2a8;
+    font-weight: 600;
+}
+
+.canvas-candidate-pill {
+    margin: 0.25rem 0.25rem 0 0;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text-primary);
+    font-size: 0.72rem;
+}
+
+.canvas-candidate-pill.active {
+    border-color: var(--accent-neon);
+    background: rgba(170, 98, 199, 0.2);
+}
+
 /* --- LYRICS SYNC TOOLBAR & WORD-BY-WORD LIVE STAGE --- */
 .lyrics-sync-toolbar {
     border: 1px solid rgba(255, 255, 255, 0.08);
@@ -506,6 +656,36 @@ sweet-alert p {
                         <input type="file" id="posterImage" name="posterImage" accept="image/*" class="d-none" />
                         <input type="hidden" name="posterImageUrl" id="posterImageUrl">
                         <span class="error" id="posterImageError"></span>
+                        <div id="posterCandidatesWrapper" class="mt-3 d-none">
+                            <div class="field-title mb-1">Choose a Landscape Poster</div>
+                            <small class="text-muted d-block">Select a 16:9 image to use as the distribution poster.</small>
+                            <div id="posterCandidatesGrid" class="poster-candidates-grid"></div>
+                        </div>
+                    </div>
+
+                    <div class="music-card p-3">
+                        <div class="field-title">Looping Canvas / Reel Video (Optional)</div>
+                        <div class="canvas-preview-frame mb-2" id="canvasPreviewFrame">
+                                <video id="canvasVideoPreview" autoplay muted loop playsinline hidden></video>
+                                <span id="canvasVideoPlaceholder" class="uploader-placeholder-text position-absolute top-50 start-50 translate-middle text-center">
+                                    Select a video or an available clip
+                                </span>
+                        </div>
+                        <input type="hidden" name="canvasVideoUrl" id="canvasVideoUrl">
+                        <input type="file" id="canvasVideoFile" name="canvasVideoFile"
+                            accept="video/mp4,video/webm" class="d-none">
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" class="btn btn-sm btn-outline-light" id="chooseCanvasVideo">
+                                Choose MP4 / WebM
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="clearCanvasVideo">
+                                Clear Video
+                            </button>
+                        </div>
+                        <div id="canvasCandidatesWrapper" class="mt-2 d-none">
+                            <small class="text-muted d-block">Available short video clips:</small>
+                            <div id="canvasCandidatesPills"></div>
+                        </div>
                     </div>
 
                 </div>
@@ -607,6 +787,38 @@ sweet-alert p {
                         <span class="error" id="languageError"></span>
                     </div>
 
+                    <div class="col-12 d-none" id="missingSingersPanel" aria-live="polite">
+                        <div class="missing-singers-panel">
+                            <div class="d-flex align-items-center justify-content-between gap-2">
+                                <div>
+                                    <div class="field-title mb-1">Missing Singer(s) Detected</div>
+                                    <small class="text-muted">Review a singer and add them to the artist list without leaving this form.</small>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" id="dismissMissingSingersPanel">
+                                    Hide
+                                </button>
+                            </div>
+                            <div id="missingSingersStatus" class="small text-muted mt-2"></div>
+                            <div id="missingSingersList" class="d-grid gap-2 mt-2"></div>
+                        </div>
+                    </div>
+
+                    <div class="col-12 d-none" id="missingGenresPanel" aria-live="polite">
+                        <div class="missing-singers-panel">
+                            <div class="field-title mb-1">Missing Genre(s) Detected</div>
+                            <div id="missingGenresStatus" class="small text-muted"></div>
+                            <div id="missingGenresList" class="d-grid gap-2 mt-2"></div>
+                        </div>
+                    </div>
+
+                    <div class="col-12 d-none" id="missingLanguagesPanel" aria-live="polite">
+                        <div class="missing-singers-panel">
+                            <div class="field-title mb-1">Missing Language(s) Detected</div>
+                            <div id="missingLanguagesStatus" class="small text-muted"></div>
+                            <div id="missingLanguagesList" class="d-grid gap-2 mt-2"></div>
+                        </div>
+                    </div>
+
                     <div class="col-md-12 col-sm-12">
                         <div class="field-title">Selected Song Preview</div>
                         <audio id="catalogAudioPreview" controls preload="none" class="w-100"
@@ -701,6 +913,7 @@ sweet-alert p {
         </div>
 
         <div class="text-center mt-5 pt-2">
+            <div id="pendingItemsNotice" class="alert alert-warning d-none" role="alert"></div>
             <input type="submit" value="Insert" name="insert" id="insert" class="btn btn-music-master-deploy shadow">
         </div>
 
@@ -812,9 +1025,62 @@ linkContainerToInput('trigger_manualImage', 'manualImage', 'albumImagePreview', 
     document.getElementById('albumImageUrl').value = '';
     document.querySelectorAll('.cover-candidate-card.active').forEach(card => card.classList.remove('active'));
 });
-linkContainerToInput('trigger_posterImage', 'posterImage', 'posterImagePreview', 'posterPlaceholderText');
+linkContainerToInput('trigger_posterImage', 'posterImage', 'posterImagePreview', 'posterPlaceholderText', () => {
+    document.getElementById('posterImageUrl').value = '';
+    document.querySelectorAll('.poster-candidate-card.active').forEach(card => card.classList.remove('active'));
+});
+document.getElementById('posterImage').addEventListener('change', event => {
+    if (event.currentTarget.files && event.currentTarget.files.length) {
+        document.getElementById('posterImageUrl').value = '';
+        document.querySelectorAll('.poster-candidate-card.active').forEach(card => card.classList.remove('active'));
+    }
+});
+
+const pendingMissingItems = { singers: 0, genres: 0, languages: 0 };
+window.singitPendingMissingItems = pendingMissingItems;
+window.updateSingitPendingLock = function() {
+    const insertButton = document.getElementById("insert");
+    const notice = document.getElementById("pendingItemsNotice");
+    const total = pendingMissingItems.singers + pendingMissingItems.genres + pendingMissingItems.languages;
+    insertButton.disabled = total > 0;
+    insertButton.classList.toggle("opacity-50", total > 0);
+    insertButton.setAttribute("aria-disabled", total > 0 ? "true" : "false");
+    notice.classList.toggle("d-none", total === 0);
+    if (total === 0) {
+        notice.textContent = "";
+        return;
+    }
+    const descriptions = [
+        ["singer", pendingMissingItems.singers],
+        ["genre", pendingMissingItems.genres],
+        ["language", pendingMissingItems.languages]
+    ].filter(([, count]) => count > 0)
+        .map(([label, count]) => `${count} ${label}${count === 1 ? "" : "s"}`);
+    notice.textContent = `Resolve pending items before inserting song: ${descriptions.join(", ")} — click Insert on each item or Remove it from this song.`;
+};
+window.hasSingitPendingItems = () =>
+    pendingMissingItems.singers + pendingMissingItems.genres + pendingMissingItems.languages > 0;
+window.scrollToSingitPendingItems = function() {
+    const panels = [
+        ["missingSingersPanel", pendingMissingItems.singers],
+        ["missingGenresPanel", pendingMissingItems.genres],
+        ["missingLanguagesPanel", pendingMissingItems.languages]
+    ];
+    const firstPending = panels.find(([, count]) => count > 0);
+    if (!firstPending) return;
+    const panel = document.getElementById(firstPending[0]);
+    panel.classList.remove("d-none");
+    panel.scrollIntoView({ behavior: "smooth", block: "center" });
+};
 
 document.getElementById("form1").addEventListener("submit", function(e) {
+    window.updateSingitPendingLock();
+    if (window.hasSingitPendingItems()) {
+        e.preventDefault();
+        window.scrollToSingitPendingItems();
+        return;
+    }
+
     let valid = true;
 
     const trackName = document.getElementById("trackName");
@@ -924,11 +1190,35 @@ customFileSetup("audio_original", "custom-button_original", "custom-text_origina
     const liveLyricNext = document.getElementById("liveLyricNext");
     const coverCandidatesWrapper = document.getElementById("coverCandidatesWrapper");
     const coverCandidatesGrid = document.getElementById("coverCandidatesGrid");
+    const posterCandidatesWrapper = document.getElementById("posterCandidatesWrapper");
+    const posterCandidatesGrid = document.getElementById("posterCandidatesGrid");
+    const posterImageUrlInput = document.getElementById("posterImageUrl");
+    const posterImagePreview = document.getElementById("posterImagePreview");
+    const posterPlaceholderText = document.getElementById("posterPlaceholderText");
+    const posterImageInput = document.getElementById("posterImage");
+    const canvasVideoUrlInput = document.getElementById("canvasVideoUrl");
+    const canvasVideoFileInput = document.getElementById("canvasVideoFile");
+    const canvasVideoPreview = document.getElementById("canvasVideoPreview");
+    const canvasVideoPlaceholder = document.getElementById("canvasVideoPlaceholder");
+    const canvasCandidatesWrapper = document.getElementById("canvasCandidatesWrapper");
+    const canvasCandidatesPills = document.getElementById("canvasCandidatesPills");
+    const chooseCanvasVideoButton = document.getElementById("chooseCanvasVideo");
+    const clearCanvasVideoButton = document.getElementById("clearCanvasVideo");
     const albumImageUrlInput = document.getElementById("albumImageUrl");
     const albumImagePreview = document.getElementById("albumImagePreview");
     const albumPlaceholderText = document.getElementById("albumPlaceholderText");
     const manualImageInput = document.getElementById("manualImage");
     const csrfInput = document.querySelector('input[name="csrf_token"]');
+    const missingSingersPanel = document.getElementById("missingSingersPanel");
+    const missingSingersStatus = document.getElementById("missingSingersStatus");
+    const missingSingersList = document.getElementById("missingSingersList");
+    const dismissMissingSingersPanel = document.getElementById("dismissMissingSingersPanel");
+    const missingGenresPanel = document.getElementById("missingGenresPanel");
+    const missingGenresStatus = document.getElementById("missingGenresStatus");
+    const missingGenresList = document.getElementById("missingGenresList");
+    const missingLanguagesPanel = document.getElementById("missingLanguagesPanel");
+    const missingLanguagesStatus = document.getElementById("missingLanguagesStatus");
+    const missingLanguagesList = document.getElementById("missingLanguagesList");
 
     if (!titleInput || !searchButton || !status || !results || !audioPreview
         || !audioPreviewStatus || !audioUrlInput || !audioLicenseInput || !csrfInput) {
@@ -948,6 +1238,12 @@ customFileSetup("audio_original", "custom-button_original", "custom-text_origina
     let activeWordSpans = [];
     let syncRafId = null;
     let localAudioBlobUrl = null;
+    let localCanvasBlobUrl = null;
+    let missingSingerRows = [];
+    let missingGenreRows = [];
+    let missingLanguageRows = [];
+    let missingLookupVersion = 0;
+    let missingItemsGeneration = 0;
 
     const sourceLabels = {
         jiosaavn: "JioSaavn",
@@ -1511,6 +1807,149 @@ customFileSetup("audio_original", "custom-button_original", "custom-text_origina
         coverCandidatesWrapper.classList.toggle("d-none", !coverCandidatesGrid.children.length);
     }
 
+    function applySelectedPoster(url) {
+        posterImageUrlInput.value = url || "";
+        if (url) {
+            posterImageInput.value = "";
+            posterImagePreview.src = url;
+            posterImagePreview.style.display = "block";
+            posterPlaceholderText.style.display = "none";
+        }
+        posterCandidatesGrid.querySelectorAll(".poster-candidate-card").forEach(card => {
+            card.classList.toggle("active", card.dataset.url === url);
+        });
+    }
+
+    function renderPosterCandidates(candidates, selectedUrl) {
+        posterCandidatesGrid.replaceChildren();
+        const list = Array.isArray(candidates) ? candidates : [];
+        list.forEach(item => {
+            if (!item || !item.url) return;
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "poster-candidate-card" + (item.url === selectedUrl ? " active" : "");
+            btn.dataset.url = item.url;
+            const displayLabel = sourceLabels[item.label] || sourceLabels[item.source]
+                || item.label || item.source || "API";
+            btn.title = `Use landscape poster from ${displayLabel}`;
+
+            const img = document.createElement("img");
+            img.src = item.url;
+            img.alt = `${displayLabel} landscape poster`;
+            img.loading = "lazy";
+
+            const removeUnavailableCard = () => {
+                const isYoutubeMax = /(?:i\.ytimg\.com|img\.youtube\.com)\/vi\/[^/]+\/maxresdefault\.jpg/i
+                    .test(img.src);
+                if (isYoutubeMax && !img.dataset.hqFallbackTried) {
+                    img.dataset.hqFallbackTried = "true";
+                    const fallbackUrl = img.src.replace(/maxresdefault\.jpg(?:\?.*)?$/i, "hqdefault.jpg");
+                    if (fallbackUrl !== img.src) {
+                        img.src = fallbackUrl;
+                        btn.dataset.url = fallbackUrl;
+                        if (posterImageUrlInput.value === item.url) {
+                            posterImageUrlInput.value = fallbackUrl;
+                            posterImagePreview.src = fallbackUrl;
+                        }
+                        return;
+                    }
+                }
+                btn.remove();
+                if (!posterCandidatesGrid.children.length) {
+                    posterCandidatesWrapper.classList.add("d-none");
+                }
+            };
+            img.addEventListener("error", removeUnavailableCard);
+            img.addEventListener("load", () => {
+                if (img.naturalWidth <= 120) {
+                    removeUnavailableCard();
+                }
+            });
+
+            const badge = document.createElement("span");
+            badge.className = "poster-candidate-badge";
+            badge.textContent = displayLabel;
+
+            btn.appendChild(img);
+            btn.appendChild(badge);
+            btn.addEventListener("click", () => applySelectedPoster(btn.dataset.url));
+            posterCandidatesGrid.appendChild(btn);
+        });
+        posterCandidatesWrapper.classList.toggle("d-none", !posterCandidatesGrid.children.length);
+    }
+
+    function showCanvasVideo(url) {
+        if (localCanvasBlobUrl && localCanvasBlobUrl !== url) {
+            URL.revokeObjectURL(localCanvasBlobUrl);
+            localCanvasBlobUrl = null;
+        }
+        if (!url) {
+            canvasVideoPreview.pause();
+            canvasVideoPreview.removeAttribute("src");
+            canvasVideoPreview.load();
+            canvasVideoPreview.hidden = true;
+            canvasVideoPlaceholder.hidden = false;
+            return;
+        }
+        canvasVideoPreview.src = url;
+        canvasVideoPreview.hidden = false;
+        canvasVideoPlaceholder.hidden = true;
+        canvasVideoPreview.load();
+        const playPromise = canvasVideoPreview.play();
+        if (playPromise && typeof playPromise.catch === "function") {
+            playPromise.catch(() => {});
+        }
+    }
+
+    function renderCanvasCandidates(candidates, selectedUrl) {
+        canvasCandidatesPills.replaceChildren();
+        const list = Array.isArray(candidates) ? candidates : [];
+        list.forEach((item, index) => {
+            if (!item || !item.url) return;
+            const pill = document.createElement("button");
+            pill.type = "button";
+            pill.className = "btn btn-sm canvas-candidate-pill" + (item.url === selectedUrl ? " active" : "");
+            pill.dataset.url = item.url;
+            pill.textContent = item.title || `Clip ${index + 1}`;
+            pill.title = `${item.source || "API"} video clip`;
+            pill.addEventListener("click", () => {
+                canvasVideoFileInput.value = "";
+                canvasVideoUrlInput.value = item.url;
+                showCanvasVideo(item.url);
+                canvasCandidatesPills.querySelectorAll(".canvas-candidate-pill").forEach(candidate => {
+                    candidate.classList.toggle("active", candidate === pill);
+                });
+            });
+            canvasCandidatesPills.appendChild(pill);
+        });
+        canvasCandidatesWrapper.classList.toggle("d-none", !canvasCandidatesPills.children.length);
+    }
+
+    function clearCanvasVideo() {
+        canvasVideoUrlInput.value = "";
+        canvasVideoFileInput.value = "";
+        showCanvasVideo("");
+        canvasCandidatesPills.querySelectorAll(".canvas-candidate-pill").forEach(pill => {
+            pill.classList.remove("active");
+        });
+    }
+
+    chooseCanvasVideoButton.addEventListener("click", () => canvasVideoFileInput.click());
+    clearCanvasVideoButton.addEventListener("click", clearCanvasVideo);
+    canvasVideoFileInput.addEventListener("change", () => {
+        const file = canvasVideoFileInput.files && canvasVideoFileInput.files[0];
+        if (!file) return;
+        canvasVideoUrlInput.value = "";
+        if (localCanvasBlobUrl) {
+            URL.revokeObjectURL(localCanvasBlobUrl);
+        }
+        localCanvasBlobUrl = URL.createObjectURL(file);
+        showCanvasVideo(localCanvasBlobUrl);
+        canvasCandidatesPills.querySelectorAll(".canvas-candidate-pill").forEach(pill => {
+            pill.classList.remove("active");
+        });
+    });
+
     function setAudioPreview(
         url,
         emptyStatus = "Select a search result to load its preview audio.",
@@ -1582,6 +2021,551 @@ customFileSetup("audio_original", "custom-button_original", "custom-text_origina
         return data;
     }
 
+    function normalizeArtistName(name) {
+        const cleaned = String(name || "")
+            .normalize("NFKC")
+            .toLocaleLowerCase()
+            .replace(/[^\p{L}\p{N}\s]+/gu, "")
+            .trim()
+            .replace(/\s+/g, " ");
+        return cleaned.replace(/(^|\s)(\p{L})\s+(?=\p{L}(?![\p{L}\p{N}]))/gu, "$1$2");
+    }
+
+    const pendingMissingItems = window.singitPendingMissingItems;
+
+    function setPendingCount(category, count) {
+        pendingMissingItems[category] = Math.max(0, count);
+        window.updateSingitPendingLock();
+    }
+
+    function resolvePendingItem(category) {
+        setPendingCount(category, pendingMissingItems[category] - 1);
+    }
+
+    function clearMissingEntityPanels() {
+        missingLookupVersion++;
+        missingItemsGeneration++;
+        missingSingerRows = [];
+        missingGenreRows = [];
+        missingLanguageRows = [];
+        missingSingersPanel.classList.add("d-none");
+        missingGenresPanel.classList.add("d-none");
+        missingLanguagesPanel.classList.add("d-none");
+        missingSingersStatus.textContent = "";
+        missingGenresStatus.textContent = "";
+        missingLanguagesStatus.textContent = "";
+        missingSingersList.replaceChildren();
+        missingGenresList.replaceChildren();
+        missingLanguagesList.replaceChildren();
+        setPendingCount("singers", 0);
+        setPendingCount("genres", 0);
+        setPendingCount("languages", 0);
+    }
+
+    function splitMetadataNames(value) {
+        const values = Array.isArray(value) ? value : [value];
+        const unique = new Map();
+        values.forEach(item => {
+            String(item || "").split(/[,/;|]+/).forEach(part => {
+                const name = part.trim();
+                const normalized = normalizeArtistName(name);
+                if (name && normalized && !unique.has(normalized)) {
+                    unique.set(normalized, name);
+                }
+            });
+        });
+        return Array.from(unique.values());
+    }
+
+    function finishMissingSinger(row, label) {
+        if (row.handled) return;
+        row.handled = true;
+        resolvePendingItem("singers");
+        const message = document.createElement("span");
+        message.className = label.indexOf("Inserted") === 0 ? "missing-singer-success" : "text-muted";
+        message.textContent = label;
+        row.card.replaceChildren(message);
+        if (missingSingerRows.length && missingSingerRows.every(item => item.handled)) {
+            missingSingersStatus.textContent = "All detected singers have been handled.";
+            window.setTimeout(() => missingSingersPanel.classList.add("d-none"), 1000);
+        }
+    }
+
+    function addArtistCheckbox(artist) {
+        const dropdown = document.getElementById("custom-dropdown-list-artist");
+        let checkbox = Array.from(dropdown.querySelectorAll(".artist-checkbox"))
+            .find(item => item.value === String(artist.arid));
+        if (!checkbox) {
+            const label = document.createElement("label");
+            label.className = "checkbox-item";
+            checkbox = document.createElement("input");
+            checkbox.type = "checkbox";
+            checkbox.value = String(artist.arid);
+            checkbox.dataset.name = String(artist.name || "");
+            checkbox.className = "artist-checkbox";
+
+            const image = document.createElement("img");
+            image.className = "dropdown-img artist-img";
+            image.alt = "";
+            image.src = artist.photo || "favicon_1.png";
+
+            const name = document.createElement("span");
+            name.textContent = String(artist.name || "");
+            label.append(checkbox, image, name);
+            dropdown.appendChild(label);
+        }
+        checkbox.checked = true;
+        checkbox.dispatchEvent(new Event("change", {bubbles: true}));
+    }
+
+    async function addMissingSinger(row, button) {
+        if (row.saving || row.handled) return;
+        const name = row.nameInput.value.trim();
+        if (!name) {
+            row.error.textContent = "Enter a singer name.";
+            return;
+        }
+        row.saving = true;
+        button.disabled = true;
+        if (row.removeButton) row.removeButton.disabled = true;
+        row.error.textContent = "Saving singer…";
+        try {
+            const formData = new FormData();
+            formData.append("csrf_token", csrfInput.value);
+            formData.append("name", name);
+            formData.append("description", row.bioInput.value.trim());
+            if (row.photoFile) {
+                formData.append("photoFile", row.photoFile);
+            } else if (row.photoUrl) {
+                formData.append("photoUrl", row.photoUrl);
+            }
+            const response = await fetch("../flutter_crud/quickAddArtist.php", {
+                method: "POST",
+                body: formData,
+                credentials: "same-origin"
+            });
+            if (row.generation !== missingItemsGeneration) return;
+            const body = await response.text();
+            let data;
+            try {
+                data = JSON.parse(body);
+            } catch (error) {
+                throw new Error(`Singer save returned a non-JSON response (HTTP ${response.status}).`);
+            }
+            if (!response.ok || !data.success || !data.artist) {
+                throw new Error(data.error || "Unable to save this singer.");
+            }
+            addArtistCheckbox(data.artist);
+            finishMissingSinger(row, "Inserted & Selected ✓");
+        } catch (error) {
+            row.error.textContent = error.message || "Unable to save this singer.";
+            button.disabled = false;
+            if (row.removeButton) row.removeButton.disabled = false;
+        } finally {
+            row.saving = false;
+        }
+    }
+
+    function createMissingSingerCard(name, artistData) {
+        const card = document.createElement("div");
+        card.className = "missing-singer-card";
+        const row = {
+            card,
+            generation: missingItemsGeneration,
+            handled: false,
+            saving: false,
+            photoUrl: "",
+            photoFile: null
+        };
+
+        const header = document.createElement("div");
+        header.className = "d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2";
+        const title = document.createElement("strong");
+        title.textContent = `Singer: ${name}`;
+        const buttons = document.createElement("div");
+        buttons.className = "d-flex gap-2";
+        const addButton = document.createElement("button");
+        addButton.type = "button";
+        addButton.className = "btn btn-sm btn-primary";
+        addButton.textContent = "Insert Singer / Add & Select";
+        const dismissButton = document.createElement("button");
+        dismissButton.type = "button";
+        dismissButton.className = "btn btn-sm btn-outline-secondary";
+        dismissButton.textContent = "Remove";
+        row.removeButton = dismissButton;
+        buttons.append(addButton, dismissButton);
+        header.append(title, buttons);
+
+        const nameLabel = document.createElement("label");
+        nameLabel.className = "small text-muted d-block mb-1";
+        nameLabel.textContent = "Singer name";
+        row.nameInput = document.createElement("input");
+        row.nameInput.type = "text";
+        row.nameInput.maxLength = 20;
+        row.nameInput.className = "form-control music-input mb-2";
+        row.nameInput.value = name;
+        nameLabel.appendChild(row.nameInput);
+
+        const bioLabel = document.createElement("label");
+        bioLabel.className = "small text-muted d-block mb-1";
+        bioLabel.textContent = "Description (optional)";
+        row.bioInput = document.createElement("textarea");
+        row.bioInput.maxLength = 500;
+        row.bioInput.rows = 2;
+        row.bioInput.className = "form-control music-input mb-2";
+        row.bioInput.value = artistData.bio || "";
+        bioLabel.appendChild(row.bioInput);
+
+        const photoTitle = document.createElement("div");
+        photoTitle.className = "small text-muted mb-1";
+        photoTitle.textContent = "Singer Photo Options";
+        const photoGrid = document.createElement("div");
+        photoGrid.className = "missing-singer-photo-grid mb-2";
+        const candidates = Array.isArray(artistData.photo_candidates) ? artistData.photo_candidates : [];
+        const loadResults = new Array(candidates.length).fill(null);
+        const candidateOptions = new Array(candidates.length).fill(null);
+        let pendingImages = candidates.length;
+        let userPickedPhoto = false;
+
+        const selectPhoto = (url, button, userSelection) => {
+            row.photoUrl = url;
+            row.photoFile = null;
+            userPickedPhoto = userSelection || userPickedPhoto;
+            photoGrid.querySelectorAll(".missing-singer-photo-option").forEach(option => {
+                option.classList.toggle("active", option === button);
+            });
+            uploadStatus.textContent = "";
+            if (photoFileInput) photoFileInput.value = "";
+        };
+
+        candidates.forEach((candidate, index) => {
+            if (!candidate || !candidate.url) {
+                loadResults[index] = false;
+                pendingImages--;
+                return;
+            }
+            const option = document.createElement("button");
+            option.type = "button";
+            option.className = "missing-singer-photo-option";
+            candidateOptions[index] = option;
+            option.title = candidate.source || "Photo";
+            const image = document.createElement("img");
+            image.alt = `${candidate.source || "API"} singer photo`;
+            image.src = candidate.url;
+            const source = document.createElement("span");
+            source.textContent = candidate.source || "API";
+            option.append(image, source);
+            option.addEventListener("click", () => selectPhoto(candidate.url, option, true));
+            const markLoaded = success => {
+                if (loadResults[index] !== null) return;
+                loadResults[index] = success;
+                pendingImages--;
+                if (!success) option.remove();
+                if (pendingImages === 0 && !userPickedPhoto && !row.photoUrl) {
+                    const firstWorking = loadResults.findIndex(result => result === true);
+                    if (firstWorking >= 0) {
+                        const firstOption = candidateOptions[firstWorking];
+                        selectPhoto(candidates[firstWorking].url, firstOption, false);
+                    }
+                }
+            };
+            image.addEventListener("load", () => markLoaded(true), {once: true});
+            image.addEventListener("error", () => markLoaded(false), {once: true});
+            photoGrid.appendChild(option);
+        });
+
+        const uploadControls = document.createElement("div");
+        uploadControls.className = "d-flex align-items-center flex-wrap gap-2";
+        const uploadButton = document.createElement("button");
+        uploadButton.type = "button";
+        uploadButton.className = "btn btn-sm btn-outline-light";
+        uploadButton.textContent = "Upload Photo";
+        const uploadStatus = document.createElement("small");
+        uploadStatus.className = "text-muted";
+        const photoFileInput = document.createElement("input");
+        photoFileInput.type = "file";
+        photoFileInput.accept = "image/*";
+        photoFileInput.hidden = true;
+        uploadButton.addEventListener("click", () => photoFileInput.click());
+        photoFileInput.addEventListener("change", () => {
+            const file = photoFileInput.files && photoFileInput.files[0];
+            if (!file) return;
+            row.photoFile = file;
+            row.photoUrl = "";
+            userPickedPhoto = true;
+            photoGrid.querySelectorAll(".missing-singer-photo-option").forEach(option => {
+                option.classList.remove("active");
+            });
+            uploadStatus.textContent = file.name;
+        });
+        uploadControls.append(uploadButton, uploadStatus, photoFileInput);
+
+        row.error = document.createElement("small");
+        row.error.className = "d-block text-danger mt-2";
+        addButton.addEventListener("click", () => addMissingSinger(row, addButton));
+        dismissButton.addEventListener("click", () => finishMissingSinger(row, "Dismissed"));
+        card.append(header, nameLabel, bioLabel, photoTitle, photoGrid, uploadControls, row.error);
+        if (candidates.length === 0) {
+            row.error.textContent = "No online photo options were found. You can still add the singer or upload a photo.";
+        }
+        return row;
+    }
+
+    async function showMissingSingers(names, hints) {
+        const lookupVersion = ++missingLookupVersion;
+        missingSingerRows = [];
+        setPendingCount("singers", names.length);
+        missingSingersList.replaceChildren();
+        if (!names.length) {
+            missingSingersPanel.classList.add("d-none");
+            missingSingersStatus.textContent = "";
+            return;
+        }
+        missingSingersPanel.classList.remove("d-none");
+        missingSingersStatus.textContent = "Finding singer biographies and photo options…";
+        let artistResults = [];
+        let lookupError = "";
+        try {
+            for (let index = 0; index < names.length; index += 5) {
+                const data = await request({
+                    action: "artist_lookup",
+                    names: names.slice(index, index + 5),
+                    hints: hints || {}
+                });
+                if (lookupVersion !== missingLookupVersion) return;
+                artistResults = artistResults.concat(Array.isArray(data.artists) ? data.artists : []);
+            }
+        } catch (error) {
+            lookupError = error.message || "Singer lookup failed.";
+        }
+        if (lookupVersion !== missingLookupVersion) return;
+        const resultByName = new Map(artistResults.map(artist => [normalizeArtistName(artist.name), artist]));
+        missingSingerRows = names.map(name => {
+            const data = resultByName.get(normalizeArtistName(name)) || {
+                name,
+                bio: "",
+                photo_candidates: []
+            };
+            const row = createMissingSingerCard(name, data);
+            missingSingersList.appendChild(row.card);
+            return row;
+        });
+        missingSingersStatus.textContent = lookupError
+            ? `${lookupError} You can still add a singer manually.`
+            : `${names.length} singer${names.length === 1 ? "" : "s"} not found in the artist list.`;
+    }
+
+    function taxonomySettings(type) {
+        return type === "genre"
+            ? {
+                label: "Genre",
+                plural: "genres",
+                idKey: "gid",
+                maxLength: 10,
+                panel: missingGenresPanel,
+                status: missingGenresStatus,
+                list: missingGenresList,
+                rows: "genres",
+                endpoint: "../flutter_crud/quickAddGenre.php"
+            }
+            : {
+                label: "Language",
+                plural: "languages",
+                idKey: "lid",
+                maxLength: 15,
+                panel: missingLanguagesPanel,
+                status: missingLanguagesStatus,
+                list: missingLanguagesList,
+                rows: "languages",
+                endpoint: "../flutter_crud/quickAddLanguage.php"
+            };
+    }
+
+    function addTaxonomyCheckbox(type, item) {
+        const settings = taxonomySettings(type);
+        const dropdown = document.getElementById(`custom-dropdown-list-${type}`);
+        let checkbox = Array.from(dropdown.querySelectorAll(`.${type}-checkbox`))
+            .find(input => input.value === String(item[settings.idKey]));
+        if (!checkbox) {
+            const label = document.createElement("label");
+            label.className = "checkbox-item";
+            checkbox = document.createElement("input");
+            checkbox.type = "checkbox";
+            checkbox.value = String(item[settings.idKey]);
+            checkbox.dataset.name = String(item.name || "");
+            checkbox.className = `${type}-checkbox`;
+
+            const image = document.createElement("img");
+            image.className = "dropdown-img genre-lang-img";
+            image.alt = "";
+            image.src = item.image || "favicon_1.png";
+
+            const name = document.createElement("span");
+            name.textContent = String(item.name || "");
+            label.append(checkbox, image, name);
+            dropdown.appendChild(label);
+        }
+        checkbox.checked = true;
+        checkbox.dispatchEvent(new Event("change", {bubbles: true}));
+    }
+
+    function finishMissingTaxonomy(row, type, messageText) {
+        if (row.handled) return;
+        row.handled = true;
+        resolvePendingItem(type === "genre" ? "genres" : "languages");
+        const message = document.createElement("span");
+        message.className = messageText.indexOf("Inserted") === 0
+            ? "missing-singer-success"
+            : "text-muted";
+        message.textContent = messageText;
+        row.card.replaceChildren(message);
+        const settings = taxonomySettings(type);
+        const rows = type === "genre" ? missingGenreRows : missingLanguageRows;
+        if (rows.length && rows.every(item => item.handled)) {
+            settings.status.textContent = `All detected ${settings.plural} have been handled.`;
+            window.setTimeout(() => settings.panel.classList.add("d-none"), 1000);
+        }
+    }
+
+    async function insertMissingTaxonomy(row, type, button) {
+        if (row.saving || row.handled) return;
+        const settings = taxonomySettings(type);
+        const name = row.nameInput.value.trim();
+        if (!name) {
+            row.error.textContent = `Enter a ${settings.label.toLowerCase()} name.`;
+            return;
+        }
+        row.saving = true;
+        button.disabled = true;
+        row.removeButton.disabled = true;
+        row.error.textContent = `Saving ${settings.label.toLowerCase()}…`;
+        try {
+            const formData = new FormData();
+            formData.append("csrf_token", csrfInput.value);
+            formData.append("name", name);
+            if (row.imageFile) {
+                formData.append("imageFile", row.imageFile);
+            }
+            const response = await fetch(settings.endpoint, {
+                method: "POST",
+                body: formData,
+                credentials: "same-origin"
+            });
+            if (row.generation !== missingItemsGeneration) return;
+            const body = await response.text();
+            let data;
+            try {
+                data = JSON.parse(body);
+            } catch (error) {
+                throw new Error(`${settings.label} save returned a non-JSON response (HTTP ${response.status}).`);
+            }
+            const item = data[type];
+            if (!response.ok || !data.success || !item) {
+                throw new Error(data.error || `Unable to save this ${settings.label.toLowerCase()}.`);
+            }
+            addTaxonomyCheckbox(type, item);
+            finishMissingTaxonomy(row, type, `Inserted & Selected ✓`);
+        } catch (error) {
+            row.error.textContent = error.message || `Unable to save this ${settings.label.toLowerCase()}.`;
+            button.disabled = false;
+            row.removeButton.disabled = false;
+        } finally {
+            row.saving = false;
+        }
+    }
+
+    function createMissingTaxonomyCard(type, name) {
+        const settings = taxonomySettings(type);
+        const card = document.createElement("div");
+        card.className = "missing-taxonomy-card";
+        const row = {
+            card,
+            generation: missingItemsGeneration,
+            handled: false,
+            saving: false,
+            imageFile: null
+        };
+        const header = document.createElement("div");
+        header.className = "d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2";
+        const title = document.createElement("strong");
+        title.textContent = `${settings.label}: ${name}`;
+        const actions = document.createElement("div");
+        actions.className = "d-flex gap-2";
+        const insertButton = document.createElement("button");
+        insertButton.type = "button";
+        insertButton.className = "btn btn-sm btn-primary";
+        insertButton.textContent = `Insert ${settings.label}`;
+        const removeButton = document.createElement("button");
+        removeButton.type = "button";
+        removeButton.className = "btn btn-sm btn-outline-secondary";
+        removeButton.textContent = "Remove";
+        row.removeButton = removeButton;
+        actions.append(insertButton, removeButton);
+        header.append(title, actions);
+
+        const nameLabel = document.createElement("label");
+        nameLabel.className = "small text-muted d-block mb-1";
+        nameLabel.textContent = `${settings.label} name`;
+        row.nameInput = document.createElement("input");
+        row.nameInput.type = "text";
+        row.nameInput.maxLength = settings.maxLength;
+        row.nameInput.className = "form-control music-input mb-2";
+        row.nameInput.value = name;
+        nameLabel.appendChild(row.nameInput);
+
+        const imageControls = document.createElement("div");
+        imageControls.className = "d-flex align-items-center flex-wrap gap-2";
+        const imageInput = document.createElement("input");
+        imageInput.type = "file";
+        imageInput.accept = "image/*";
+        imageInput.hidden = true;
+        const imageButton = document.createElement("button");
+        imageButton.type = "button";
+        imageButton.className = "btn btn-sm btn-outline-light";
+        imageButton.textContent = "Upload Image (Optional)";
+        const imageStatus = document.createElement("small");
+        imageStatus.className = "text-muted";
+        imageButton.addEventListener("click", () => imageInput.click());
+        imageInput.addEventListener("change", () => {
+            const file = imageInput.files && imageInput.files[0];
+            if (!file) return;
+            row.imageFile = file;
+            imageStatus.textContent = file.name;
+        });
+        imageControls.append(imageButton, imageStatus, imageInput);
+
+        row.error = document.createElement("small");
+        row.error.className = "d-block text-danger mt-2";
+        insertButton.addEventListener("click", () => insertMissingTaxonomy(row, type, insertButton));
+        removeButton.addEventListener("click", () => finishMissingTaxonomy(row, type, "Removed from this song."));
+        card.append(header, nameLabel, imageControls, row.error);
+        return row;
+    }
+
+    function showMissingTaxonomy(type, names) {
+        const settings = taxonomySettings(type);
+        const rows = type === "genre" ? missingGenreRows : missingLanguageRows;
+        rows.length = 0;
+        settings.list.replaceChildren();
+        setPendingCount(settings.rows, names.length);
+        if (!names.length) {
+            settings.panel.classList.add("d-none");
+            settings.status.textContent = "";
+            return;
+        }
+        settings.panel.classList.remove("d-none");
+        settings.status.textContent = `${names.length} missing ${settings.label.toLowerCase()}${names.length === 1 ? "" : "s"}; insert or remove each one.`;
+        names.forEach(name => {
+            const row = createMissingTaxonomyCard(type, name);
+            rows.push(row);
+            settings.list.appendChild(row.card);
+        });
+    }
+
+    dismissMissingSingersPanel.addEventListener("click", () => {
+        missingSingersPanel.classList.add("d-none");
+    });
+
     function showResults(items, warnings = []) {
         results.replaceChildren();
         if (!items.length) {
@@ -1607,6 +2591,7 @@ customFileSetup("audio_original", "custom-button_original", "custom-text_origina
     }
 
     function resetAutoFillUi() {
+        clearMissingEntityPanels();
         audioUrlInput.value = "";
         audioLicenseInput.value = "";
         if (originalAudioLabel) {
@@ -1618,6 +2603,15 @@ customFileSetup("audio_original", "custom-button_original", "custom-text_origina
         lyricsModeBadge.classList.add("d-none");
         coverCandidatesWrapper.classList.add("d-none");
         coverCandidatesGrid.replaceChildren();
+        posterImageUrlInput.value = "";
+        posterCandidatesWrapper.classList.add("d-none");
+        posterCandidatesGrid.replaceChildren();
+        posterImagePreview.removeAttribute("src");
+        posterImagePreview.style.display = "none";
+        posterPlaceholderText.style.display = "";
+        clearCanvasVideo();
+        canvasCandidatesWrapper.classList.add("d-none");
+        canvasCandidatesPills.replaceChildren();
     }
 
     async function search(query, version) {
@@ -1636,7 +2630,7 @@ customFileSetup("audio_original", "custom-button_original", "custom-text_origina
 
     function searchCurrentTitle() {
         window.clearTimeout(searchTimer);
-        resetAutoFillUi();
+        clearMissingEntityPanels();
         setAudioPreview("", "Select a result below to load its audio.");
         const query = titleInput.value.trim();
         const version = ++requestVersion;
@@ -1650,12 +2644,12 @@ customFileSetup("audio_original", "custom-button_original", "custom-text_origina
     }
 
     function selectMatches(selector, names) {
-        const normalized = names.map(name => name.trim().toLowerCase()).filter(Boolean);
+        const normalized = new Set(names.map(normalizeArtistName).filter(Boolean));
         let matchedCount = 0;
         const inputs = document.querySelectorAll(selector);
         inputs.forEach(input => {
-            const label = (input.dataset.name || "").trim().toLowerCase();
-            const shouldCheck = normalized.includes(label);
+            const label = normalizeArtistName(input.dataset.name);
+            const shouldCheck = normalized.has(label);
             if (input.checked !== shouldCheck) {
                 input.checked = shouldCheck;
                 input.dispatchEvent(new Event("change", {bubbles: true}));
@@ -1715,17 +2709,62 @@ customFileSetup("audio_original", "custom-button_original", "custom-text_origina
                 applySelectedCover(initialCover);
             }
 
-            document.getElementById("posterImageUrl").value = song.fanart_url || "";
-            if (song.fanart_url) {
-                const posterPreview = document.getElementById("posterImagePreview");
-                posterPreview.src = song.fanart_url;
-                posterPreview.style.display = "block";
-                document.getElementById("posterPlaceholderText").style.display = "none";
+            const posterCandidates = Array.isArray(song.poster_candidates) ? song.poster_candidates : [];
+            const initialPoster = song.fanart_url || (posterCandidates[0] && posterCandidates[0].url) || "";
+            renderPosterCandidates(posterCandidates, initialPoster);
+            if (initialPoster) {
+                applySelectedPoster(initialPoster);
             }
 
-            const matchedArtists = selectMatches(".artist-checkbox", song.singers || []);
-            const matchedGenres = selectMatches(".genre-checkbox", song.genre ? [song.genre] : []);
-            const matchedLanguages = selectMatches(".language-checkbox", song.language ? [song.language] : []);
+            const canvasCandidates = Array.isArray(song.canvas_candidates) ? song.canvas_candidates : [];
+            const initialCanvasUrl = song.canvas_url
+                || (canvasCandidates[0] && canvasCandidates[0].url)
+                || "";
+            renderCanvasCandidates(canvasCandidates, initialCanvasUrl);
+            if (initialCanvasUrl) {
+                canvasVideoUrlInput.value = initialCanvasUrl;
+                showCanvasVideo(initialCanvasUrl);
+                const initialPill = [...canvasCandidatesPills.querySelectorAll(".canvas-candidate-pill")]
+                    .find(pill => pill.dataset.url === initialCanvasUrl);
+                if (initialPill) {
+                    initialPill.classList.add("active");
+                }
+            }
+
+            const singerNamesByNormalized = new Map();
+            (song.singers || []).forEach(name => {
+                const normalizedName = normalizeArtistName(name);
+                if (normalizedName && !singerNamesByNormalized.has(normalizedName)) {
+                    singerNamesByNormalized.set(normalizedName, String(name).trim());
+                }
+            });
+            const detectedSingerNames = Array.from(singerNamesByNormalized.values());
+            const detectedGenres = splitMetadataNames(song.genre);
+            const detectedLanguages = splitMetadataNames(song.language);
+            const matchedArtists = selectMatches(".artist-checkbox", detectedSingerNames);
+            selectMatches(".genre-checkbox", detectedGenres);
+            selectMatches(".language-checkbox", detectedLanguages);
+            const existingArtistNames = new Set(Array.from(document.querySelectorAll(".artist-checkbox"))
+                .map(input => normalizeArtistName(input.dataset.name))
+                .filter(Boolean));
+            const existingGenreNames = new Set(Array.from(document.querySelectorAll(".genre-checkbox"))
+                .map(input => normalizeArtistName(input.dataset.name))
+                .filter(Boolean));
+            const existingLanguageNames = new Set(Array.from(document.querySelectorAll(".language-checkbox"))
+                .map(input => normalizeArtistName(input.dataset.name))
+                .filter(Boolean));
+            const missingSingers = detectedSingerNames.filter(name =>
+                !existingArtistNames.has(normalizeArtistName(name))
+            );
+            const missingGenres = detectedGenres.filter(name =>
+                !existingGenreNames.has(normalizeArtistName(name))
+            );
+            const missingLanguages = detectedLanguages.filter(name =>
+                !existingLanguageNames.has(normalizeArtistName(name))
+            );
+            void showMissingSingers(missingSingers, song.singer_hints || {});
+            showMissingTaxonomy("genre", missingGenres);
+            showMissingTaxonomy("language", missingLanguages);
 
             const ingredientSources = data.ingredient_sources || {};
             const sourceParts = Object.entries(ingredientSources)
@@ -1748,11 +2787,11 @@ customFileSetup("audio_original", "custom-button_original", "custom-text_origina
             if ((song.singers || []).length && matchedArtists === 0) {
                 detectedHints.push(`Artists: ${song.singers.join(", ")}`);
             }
-            if (song.genre && matchedGenres === 0) {
-                detectedHints.push(`Genre: ${song.genre}`);
+            if (missingGenres.length) {
+                detectedHints.push(`Genres: ${missingGenres.join(", ")}`);
             }
-            if (song.language && matchedLanguages === 0) {
-                detectedHints.push(`Language: ${song.language}`);
+            if (missingLanguages.length) {
+                detectedHints.push(`Languages: ${missingLanguages.join(", ")}`);
             }
             if (detectedHints.length) {
                 statusParts.push(`Detected (not in DB dropdowns yet): ${detectedHints.join(" · ")}.`);
@@ -1769,7 +2808,6 @@ customFileSetup("audio_original", "custom-button_original", "custom-text_origina
 
     titleInput.addEventListener("input", () => {
         window.clearTimeout(searchTimer);
-        resetAutoFillUi();
         setAudioPreview("", "Search for a song, then select a result to load its audio.");
         const query = titleInput.value.trim();
         const version = ++requestVersion;

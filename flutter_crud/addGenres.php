@@ -14,13 +14,8 @@ use Cloudinary\Cloudinary;
 $baseUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http");
 $baseUrl .= "://" . $_SERVER['HTTP_HOST'] . "/SingIT/admin/";
 
-$cloudinary = new Cloudinary([
-    'cloud' => [
-        'cloud_name' => 'do3hihcwa',
-        'api_key' => '684953537186227',
-        'api_secret' => 'KlMn8Q-QtRfVcVTXBomtZC2U1Og'
-    ]
-]);
+require_once __DIR__ . '/includes/cloudinary_uploader.php';
+$cloudinary = singitCloudinaryClient();
 
 if (isset($_POST["insert"])) {
     $name = $_POST["name"];

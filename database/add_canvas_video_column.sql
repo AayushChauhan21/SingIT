@@ -1,0 +1,3 @@
+-- Optional migration for storing a Cloudinary canvas/reel URL on songs.
+-- Run manually in phpMyAdmin only when you want canvas videos persisted.
+-- ALTER TABLE `song` ADD COLUMN `canvas_video` VARCHAR(2048) NULL;

@@ -29,13 +29,8 @@ if ($lid) {
         if ($success && $rows_deleted > 0) {
             if (!empty($imageUrl)) {
                 try {
-                    $cloudinary = new Cloudinary([
-                        'cloud' => [
-                            'cloud_name' => 'do3hihcwa',
-                            'api_key' => '684953537186227',
-                            'api_secret' => 'KlMn8Q-QtRfVcVTXBomtZC2U1Og'
-                        ]
-                    ]);
+                    require_once __DIR__ . '/includes/cloudinary_uploader.php';
+$cloudinary = singitCloudinaryClient();
 
                     $parsedUrl = parse_url($imageUrl, PHP_URL_PATH);
 

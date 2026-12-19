@@ -10,6 +10,7 @@ if (empty($_SESSION['id'])) {
 }
 
 include __DIR__ . '/connection.php';
+require_once __DIR__ . '/includes/cloudinary_uploader.php';
 
 $adminUrl = '../admin/view_songs.php';
 $createdFiles = [];
@@ -38,13 +39,38 @@ function mediaDirectory($type)
     return $directories[$type];
 }
 
-function allowedMediaUrl($url, $hosts)
+function existingCanvasVideoColumn($con)
 {
-    if (!is_string($url) || strlen($url) > 2048) {
+    $result = $con->query('SHOW COLUMNS FROM song');
+    if (!$result) {
+        throw new RuntimeException('Unable to inspect the song table for optional canvas video storage.');
+    }
+    $columns = [];
+    while ($row = $result->fetch_assoc()) {
+        $columns[$row['Field']] = true;
+    }
+    $result->free();
+
+    foreach (['canvas_video', 'canvas_url', 'canvas'] as $candidate) {
+        if (isset($columns[$candidate])) {
+            return $candidate;
+        }
+    }
+    return null;
+}
+
+function allowedMediaUrl($url, $hosts, $allowHttp = false)
+{
+    if (!is_string($url) || strlen($url) > 2048 || !filter_var($url, FILTER_VALIDATE_URL)) {
         return false;
     }
     $parts = parse_url($url);
-    if (empty($parts['scheme']) || strtolower($parts['scheme']) !== 'https' || empty($parts['host'])) {
+    $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+    if ((!$allowHttp && $scheme !== 'https')
+        || ($allowHttp && !in_array($scheme, ['http', 'https'], true))
+        || empty($parts['host'])
+        || isset($parts['user'])
+        || isset($parts['pass'])) {
         return false;
     }
     $host = strtolower($parts['host']);
@@ -61,6 +87,29 @@ function mediaHostMatches($host, $hosts)
         }
     }
     return false;
+}
+
+function resolveMediaRedirect($currentUrl, $location)
+{
+    $parts = parse_url($currentUrl);
+    if (strpos($location, '//') === 0) {
+        return $parts['scheme'] . ':' . $location;
+    }
+    if (parse_url($location, PHP_URL_SCHEME)) {
+        return $location;
+    }
+
+    $base = $parts['scheme'] . '://' . $parts['host']
+        . (isset($parts['port']) ? ':' . $parts['port'] : '');
+    if (strpos($location, '/') === 0) {
+        return $base . $location;
+    }
+    if (strpos($location, '?') === 0) {
+        return $base . ($parts['path'] ?? '/') . $location;
+    }
+    $path = $parts['path'] ?? '/';
+    $directory = substr($path, 0, strrpos($path, '/') + 1);
+    return $base . $directory . $location;
 }
 
 function validAudioLicenseInfo($licenseInfo)
@@ -112,6 +161,40 @@ function extensionForMime($mime, $kind)
     return $types[$mime] ?? null;
 }
 
+function audioExtensionForDownload($contentType, $url)
+{
+    $mime = strtolower(trim(explode(';', (string) $contentType, 2)[0]));
+    $types = [
+        'audio/mpeg' => 'mp3',
+        'audio/mp3' => 'mp3',
+        'audio/mp4' => 'm4a',
+        'audio/x-m4a' => 'm4a',
+        'video/mp4' => 'mp4',
+        'audio/aac' => 'aac',
+        'audio/x-aac' => 'aac',
+        'audio/ogg' => 'ogg',
+        'application/ogg' => 'ogg',
+        'audio/wav' => 'wav',
+        'audio/wave' => 'wav',
+        'audio/x-wav' => 'wav',
+        'audio/vnd.wave' => 'wav',
+        'audio/webm' => 'webm',
+        'video/webm' => 'webm',
+    ];
+    if (isset($types[$mime])) {
+        return $types[$mime];
+    }
+
+    $path = parse_url($url, PHP_URL_PATH);
+    $extension = strtolower(pathinfo(is_string($path) ? $path : '', PATHINFO_EXTENSION));
+    $allowedExtensions = ['m4a', 'mp3', 'mp4', 'aac', 'ogg', 'wav', 'webm'];
+    if ($mime === '' || $mime === 'application/octet-stream' || $mime === 'binary/octet-stream'
+        || substr($mime, 0, 6) === 'audio/') {
+        return in_array($extension, $allowedExtensions, true) ? $extension : 'm4a';
+    }
+    return null;
+}
+
 function saveUploadedMedia($field, $directory, $kind, &$createdFiles)
 {
     if (empty($_FILES[$field]) || $_FILES[$field]['error'] === UPLOAD_ERR_NO_FILE) {
@@ -137,19 +220,29 @@ function saveRemoteMedia($url, $directory, $kind, &$createdFiles, &$warnings, $l
 {
     $config = require __DIR__ . '/../config/music_apis.php';
     if (!is_string($url) || strlen($url) > 2048) {
-        throw new RuntimeException('The media URL is invalid.');
+        throw new RuntimeException($kind === 'audio'
+            ? 'Original audio URL is invalid.'
+            : 'The media URL is invalid.');
     }
     $currentUrl = $url;
     $maxSize = $kind === 'image' ? 12 * 1024 * 1024 : 80 * 1024 * 1024;
     $allowedHosts = $config['download_hosts'];
     $veromeHost = parse_url($config['providers']['verome']['base_url'], PHP_URL_HOST);
-    if (is_string($veromeHost) && $veromeHost !== '') {
+    if ($kind !== 'audio' && is_string($veromeHost) && $veromeHost !== '') {
         $allowedHosts[] = $veromeHost;
     }
     if ($kind === 'audio') {
         $sourceHost = parse_url($url, PHP_URL_HOST);
+        $sourceHost = is_string($sourceHost) && $sourceHost !== '' ? strtolower($sourceHost) : '(unknown)';
+        if (!allowedMediaUrl($url, $allowedHosts, true)) {
+            throw new RuntimeException(
+                'Original audio host rejected: "' . $sourceHost . '" is not an approved HTTP/HTTPS download host.'
+            );
+        }
         if (mediaHostMatches($sourceHost, $config['preview_audio_hosts'] ?? [])) {
-            throw new RuntimeException('Preview clips cannot be saved as original audio. Upload a full, licensed track instead.');
+            throw new RuntimeException(
+                'Original audio host rejected: "' . $sourceHost . '" is preview-only.'
+            );
         }
         $licensedProvider = '';
         foreach ($config['licensed_audio_hosts'] ?? [] as $provider => $providerHosts) {
@@ -157,10 +250,6 @@ function saveRemoteMedia($url, $directory, $kind, &$createdFiles, &$warnings, $l
                 $licensedProvider = $provider;
                 break;
             }
-        }
-        $isLicensedProvider = $licensedProvider !== '';
-        if ($isLicensedProvider && !validAudioLicenseInfo($licenseInfo)) {
-            throw new RuntimeException('This provider audio is missing a verifiable download license and attribution.');
         }
         if ($licenseInfo !== null && !validAudioLicenseInfo($licenseInfo)) {
             throw new RuntimeException('The audio license information is invalid.');
@@ -173,25 +262,70 @@ function saveRemoteMedia($url, $directory, $kind, &$createdFiles, &$warnings, $l
     }
 
     for ($redirect = 0; $redirect <= 3; $redirect++) {
-        if (!allowedMediaUrl($currentUrl, $allowedHosts)) {
-            throw new RuntimeException('The media URL host is not an approved provider.');
+        if (!allowedMediaUrl($currentUrl, $allowedHosts, $kind === 'audio')) {
+            $redirectHost = parse_url($currentUrl, PHP_URL_HOST);
+            $redirectHost = is_string($redirectHost) && $redirectHost !== '' ? strtolower($redirectHost) : '(unknown)';
+            throw new RuntimeException($kind === 'audio'
+                ? 'Original audio host rejected: "' . $redirectHost . '" is not an approved HTTP/HTTPS download host.'
+                : 'The media URL host is not an approved provider.');
+        }
+        if ($kind === 'audio'
+            && mediaHostMatches(parse_url($currentUrl, PHP_URL_HOST), $config['preview_audio_hosts'] ?? [])) {
+            $redirectHost = strtolower((string) parse_url($currentUrl, PHP_URL_HOST));
+            throw new RuntimeException('Original audio host rejected: "' . $redirectHost . '" is preview-only.');
         }
 
-        $location = '';
+        $redirectRejectedHost = '';
+        $redirectBaseUrl = $currentUrl;
+        $contentType = '';
         $headers = [];
         foreach ($config['headers']['default'] as $name => $value) {
             $headers[] = $name . ': ' . $value;
         }
+        $hasUserAgent = false;
+        foreach ($headers as $header) {
+            if (stripos($header, 'User-Agent:') === 0) {
+                $hasUserAgent = true;
+                break;
+            }
+        }
+        if (!$hasUserAgent) {
+            $headers[] = 'User-Agent: SingIT/1.0';
+        }
         $curl = curl_init($currentUrl);
         curl_setopt_array($curl, [
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_MAXREDIRS => 3,
             CURLOPT_TIMEOUT => $config['media_download_timeout_seconds'] ?? $config['timeout_seconds'],
             CURLOPT_CONNECTTIMEOUT => $config['timeout_seconds'],
             CURLOPT_HTTPHEADER => $headers,
-            CURLOPT_HEADERFUNCTION => function ($curl, $headerLine) use (&$location) {
+            CURLOPT_HEADERFUNCTION => function ($curl, $headerLine) use (
+                &$contentType,
+                &$redirectRejectedHost,
+                &$redirectBaseUrl,
+                $allowedHosts,
+                $kind,
+                $config
+            ) {
                 if (stripos($headerLine, 'Location:') === 0) {
-                    $location = trim(substr($headerLine, strlen('Location:')));
+                    $redirectUrl = resolveMediaRedirect(
+                        $redirectBaseUrl,
+                        trim(substr($headerLine, strlen('Location:')))
+                    );
+                    $redirectBaseUrl = $redirectUrl;
+                    $redirectHost = parse_url($redirectUrl, PHP_URL_HOST);
+                    $redirectHost = is_string($redirectHost) && $redirectHost !== ''
+                        ? strtolower($redirectHost)
+                        : '(unknown)';
+                    if (!allowedMediaUrl($redirectUrl, $allowedHosts, $kind === 'audio')
+                        || ($kind === 'audio'
+                            && mediaHostMatches($redirectHost, $config['preview_audio_hosts'] ?? []))) {
+                        $redirectRejectedHost = $redirectHost;
+                        return 0;
+                    }
+                } elseif (stripos($headerLine, 'Content-Type:') === 0) {
+                    $contentType = trim(substr($headerLine, strlen('Content-Type:')));
                 }
                 return strlen($headerLine);
             },
@@ -205,27 +339,48 @@ function saveRemoteMedia($url, $directory, $kind, &$createdFiles, &$warnings, $l
         $body = curl_exec($curl);
         $curlError = curl_error($curl);
         $status = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
+        $responseContentType = curl_getinfo($curl, CURLINFO_CONTENT_TYPE);
+        $effectiveUrl = curl_getinfo($curl, CURLINFO_EFFECTIVE_URL);
+        if (is_string($responseContentType) && $responseContentType !== '') {
+            $contentType = $responseContentType;
+        }
         curl_close($curl);
 
-        if ($body === false || $curlError !== '') {
-            throw new RuntimeException('Media cURL error: ' . $curlError . ' (HTTP ' . $status . ').');
+        if ($redirectRejectedHost !== '') {
+            throw new RuntimeException($kind === 'audio'
+                ? 'Original audio host rejected: "' . $redirectRejectedHost . '" is not an approved download host.'
+                : 'The media provider redirected to an unapproved host: "' . $redirectRejectedHost . '".');
         }
-        if ($status >= 300 && $status < 400) {
-            if ($location === '' || $redirect === 3) {
-                throw new RuntimeException('The media provider returned too many redirects (HTTP ' . $status . ').');
+        if (is_string($effectiveUrl) && $effectiveUrl !== ''
+            && !allowedMediaUrl($effectiveUrl, $allowedHosts, $kind === 'audio')) {
+            $effectiveHost = parse_url($effectiveUrl, PHP_URL_HOST);
+            $effectiveHost = is_string($effectiveHost) && $effectiveHost !== '' ? strtolower($effectiveHost) : '(unknown)';
+            throw new RuntimeException($kind === 'audio'
+                ? 'Original audio host rejected: "' . $effectiveHost . '" is not an approved download host.'
+                : 'The media provider redirected to an unapproved host: "' . $effectiveHost . '".');
+        }
+        if ($body === false || $curlError !== '') {
+            $message = 'Media download failed';
+            if ($kind === 'audio') {
+                $message = 'Original audio download failed';
             }
-            if (strpos($location, '/') === 0) {
-                $parts = parse_url($currentUrl);
-                $location = $parts['scheme'] . '://' . $parts['host']
-                    . (isset($parts['port']) ? ':' . $parts['port'] : '') . $location;
-            }
-            $currentUrl = $location;
-            continue;
+            throw new RuntimeException(
+                $message . ': HTTP ' . $status . '; cURL error: '
+                . ($curlError !== '' ? $curlError : '(none)') . '.'
+            );
         }
         if ($status < 200 || $status >= 300) {
-            throw new RuntimeException('The media provider could not deliver this file (HTTP ' . $status . ').');
+            $message = $kind === 'audio' ? 'Original audio download failed' : 'Media download failed';
+            throw new RuntimeException($message . ': HTTP ' . $status . '; cURL error: (none).');
         }
         if (strlen($body) === 0 || strlen($body) > $maxSize) {
+            $detectedMime = trim((string) $contentType);
+            $detectedMime = $detectedMime !== '' ? $detectedMime : 'unknown';
+            if ($kind === 'audio' && strlen($body) === 0) {
+                throw new RuntimeException(
+                    'Downloaded original audio was empty; detected MIME type: "' . $detectedMime . '".'
+                );
+            }
             throw new RuntimeException('The downloaded media is empty or exceeds the size limit.');
         }
 
@@ -234,9 +389,19 @@ function saveRemoteMedia($url, $directory, $kind, &$createdFiles, &$warnings, $l
             throw new RuntimeException('Unable to write the downloaded media temporarily.');
         }
         $mime = (new finfo(FILEINFO_MIME_TYPE))->file($temporaryPath);
-        $extension = extensionForMime($mime, $kind);
+        $extension = $kind === 'audio'
+            ? audioExtensionForDownload($contentType, is_string($effectiveUrl) ? $effectiveUrl : $currentUrl)
+            : extensionForMime($mime, $kind);
         if ($extension === null) {
             unlink($temporaryPath);
+            if ($kind === 'audio') {
+                $detectedMime = trim((string) $contentType);
+                $detectedMime = $detectedMime !== '' ? $detectedMime : (string) $mime;
+                $detectedMime = $detectedMime !== '' ? $detectedMime : 'unknown';
+                throw new RuntimeException(
+                    'Downloaded original audio has unsupported MIME type "' . $detectedMime . '".'
+                );
+            }
             throw new RuntimeException('The media provider returned an unsupported file.');
         }
         $finalPath = mediaDirectory($directory) . DIRECTORY_SEPARATOR . bin2hex(random_bytes(16)) . '.' . $extension;
@@ -409,49 +574,112 @@ try {
     $syncedLyrics = trim((string) ($_POST['syncedLyrics'] ?? ''));
     $plainLyrics = trim((string) ($_POST['plainLyrics'] ?? ''));
     $lyrics = $syncedLyrics !== '' ? $syncedLyrics : $plainLyrics;
+    $cloudinaryConfig = require __DIR__ . '/../config/cloudinary.php';
+    $mediaConfig = require __DIR__ . '/../config/music_apis.php';
+    $canvasColumn = existingCanvasVideoColumn($con);
 
     $con->begin_transaction();
-    $imagePath = saveUploadedMedia('manualImage', 'covers', 'image', $createdFiles);
+    $imagePath = uploadCloudinaryFormFile(
+        'manualImage',
+        'image',
+        $cloudinaryConfig['folders']['covers']
+    );
     if ($imagePath === null && !empty($_POST['albumImageUrl'])) {
-        $imagePath = trySaveRemoteMedia($_POST['albumImageUrl'], 'covers', 'image', $createdFiles, $warnings);
+        $imageUrl = trim((string) $_POST['albumImageUrl']);
+        if (!allowedMediaUrl($imageUrl, $mediaConfig['download_hosts'], true)) {
+            throw new RuntimeException('The selected cover URL is invalid or its host is not approved.');
+        }
+        $imagePath = uploadToCloudinary($imageUrl, 'image', $cloudinaryConfig['folders']['covers']);
     }
     if ($imagePath === null) {
-        $imagePath = 'admin/favicon_1.png';
-        $warnings[] = 'No cover was available; the default local artwork was used.';
+        $defaultCover = __DIR__ . '/../admin/favicon_1.png';
+        if (!is_file($defaultCover)) {
+            throw new RuntimeException('No cover was provided and the default artwork is missing.');
+        }
+        $imagePath = uploadToCloudinary($defaultCover, 'image', $cloudinaryConfig['folders']['covers']);
     }
 
-    $originalPath = saveUploadedMedia('audio_original', 'songs', 'audio', $createdFiles);
-    if ($originalPath === null && !empty($_POST['originalAudioUrl'])) {
-        $audioLicense = null;
-        if (!empty($_POST['originalAudioLicenseJson'])) {
-            $audioLicense = json_decode((string) $_POST['originalAudioLicenseJson'], true);
-            if (!is_array($audioLicense)) {
-                throw new RuntimeException('The selected audio license details are invalid.');
-            }
+    $originalPath = uploadCloudinaryFormFile(
+        'audio_original',
+        'video',
+        $cloudinaryConfig['folders']['audio']
+    );
+    if ($originalPath === null) {
+        $originalAudioUrl = trim((string) ($_POST['originalAudioUrl'] ?? ''));
+        if ($originalAudioUrl === '') {
+            throw new RuntimeException(
+                'No original audio was received. Upload an audio file or provide an original audio URL.'
+            );
         }
-        $originalPath = trySaveRemoteMedia(
-            $_POST['originalAudioUrl'],
-            'songs',
-            'audio',
-            $createdFiles,
-            $warnings,
-            $audioLicense
-        );
+        $audioHost = parse_url($originalAudioUrl, PHP_URL_HOST);
+        $audioHost = is_string($audioHost) && $audioHost !== '' ? strtolower($audioHost) : '(unknown)';
+        if (!allowedMediaUrl($originalAudioUrl, $mediaConfig['download_hosts'], true)) {
+            throw new RuntimeException(
+                'Original audio host rejected: "' . $audioHost . '" is not an approved HTTP/HTTPS download host.'
+            );
+        }
+        if (mediaHostMatches($audioHost, $mediaConfig['preview_audio_hosts'] ?? [])) {
+            throw new RuntimeException('Original audio host rejected: "' . $audioHost . '" is preview-only.');
+        }
+        $originalPath = uploadToCloudinary($originalAudioUrl, 'video', $cloudinaryConfig['folders']['audio']);
     }
     if ($originalPath === null) {
-        $warnings[] = 'No original audio was stored; the song will not have original playback until audio is added.';
+        throw new RuntimeException('Original audio was not uploaded to Cloudinary.');
     }
 
-    $vocalPath = saveUploadedMedia('audio_vocal', 'songs', 'audio', $createdFiles);
-    $instrumentalPath = saveUploadedMedia('audio_i', 'songs', 'audio', $createdFiles);
+    $vocalPath = uploadCloudinaryFormFile(
+        'audio_vocal',
+        'video',
+        $cloudinaryConfig['folders']['stems']
+    ) ?? '';
+    $instrumentalPath = uploadCloudinaryFormFile(
+        'audio_i',
+        'video',
+        $cloudinaryConfig['folders']['stems']
+    ) ?? '';
     if (!$vocalPath || !$instrumentalPath) {
         $warnings[] = 'The karaoke mixer needs both vocal and instrumental stems; upload them to enable stem mixing.';
     }
-    $posterPath = saveUploadedMedia('posterImage', 'covers', 'image', $createdFiles);
+    $posterPath = uploadCloudinaryFormFile(
+        'posterImage',
+        'image',
+        $cloudinaryConfig['folders']['posters']
+    );
     if ($posterPath === null && !empty($_POST['posterImageUrl'])) {
-        $posterPath = trySaveRemoteMedia($_POST['posterImageUrl'], 'covers', 'image', $createdFiles, $warnings);
+        $posterUrl = trim((string) $_POST['posterImageUrl']);
+        if (!allowedMediaUrl($posterUrl, $mediaConfig['download_hosts'], true)) {
+            throw new RuntimeException('The selected poster URL is invalid or its host is not approved.');
+        }
+        $posterPath = uploadToCloudinary($posterUrl, 'image', $cloudinaryConfig['folders']['posters']);
     }
     $posterPath = $posterPath ?: $imagePath;
+
+    $canvasPath = '';
+    $canvasVideoUrl = trim((string) ($_POST['canvasVideoUrl'] ?? ''));
+    $canvasFileProvided = !empty($_FILES['canvasVideoFile'])
+        && ($_FILES['canvasVideoFile']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
+    if ($canvasColumn === null) {
+        if ($canvasVideoUrl !== '' || $canvasFileProvided) {
+            $warnings[] = 'Canvas video was not saved because the song table has no canvas column. '
+                . 'Run database/add_canvas_video_column.sql manually to enable it.';
+        }
+    } else {
+        $canvasPath = uploadCloudinaryFormFile(
+            'canvasVideoFile',
+            'video',
+            $cloudinaryConfig['folders']['canvas']
+        ) ?? '';
+        if ($canvasPath === '' && $canvasVideoUrl !== '') {
+            if (!allowedMediaUrl($canvasVideoUrl, $mediaConfig['download_hosts'], true)) {
+                throw new RuntimeException('The selected canvas video URL is invalid or its host is not approved.');
+            }
+            $canvasPath = uploadToCloudinary(
+                $canvasVideoUrl,
+                'video',
+                $cloudinaryConfig['folders']['canvas']
+            );
+        }
+    }
 
     $artistIds = selectedIds('artistId');
     $singerNames = array_filter(array_map('trim', explode(',', (string) ($_POST['sourceSingers'] ?? ''))));
@@ -488,22 +716,42 @@ try {
         throw new RuntimeException('Select or provide at least one singer, genre, and language.');
     }
 
-    $stmt = $con->prepare(
-        'INSERT INTO song (name, image, poster, length, lyrics, album, instrumental, vocal, original)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-    );
-    $stmt->bind_param(
-        'sssssssss',
-        $name,
-        $imagePath,
-        $posterPath,
-        $duration,
-        $lyrics,
-        $album,
-        $instrumentalPath,
-        $vocalPath,
-        $originalPath
-    );
+    if ($canvasColumn !== null) {
+        $stmt = $con->prepare(
+            'INSERT INTO song (name, image, poster, length, lyrics, album, instrumental, vocal, original, `'
+            . $canvasColumn . '`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        $stmt->bind_param(
+            'ssssssssss',
+            $name,
+            $imagePath,
+            $posterPath,
+            $duration,
+            $lyrics,
+            $album,
+            $instrumentalPath,
+            $vocalPath,
+            $originalPath,
+            $canvasPath
+        );
+    } else {
+        $stmt = $con->prepare(
+            'INSERT INTO song (name, image, poster, length, lyrics, album, instrumental, vocal, original)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        $stmt->bind_param(
+            'sssssssss',
+            $name,
+            $imagePath,
+            $posterPath,
+            $duration,
+            $lyrics,
+            $album,
+            $instrumentalPath,
+            $vocalPath,
+            $originalPath
+        );
+    }
     $stmt->execute();
     $songId = $stmt->insert_id;
     $stmt->close();
@@ -514,7 +762,7 @@ try {
     $con->commit();
     $con->close();
 
-    $message = 'Song saved with local media paths.';
+    $message = 'Song saved with permanent Cloudinary media URLs.';
     if ($warnings) {
         $message .= ' ' . implode(' ', array_unique($warnings));
     }
